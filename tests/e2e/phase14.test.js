@@ -72,7 +72,7 @@ const stored = (page, k) => page.evaluate(k => JSON.parse(localStorage.getItem(k
     ok((await txt(page, "#salaryHistory")).includes("ใช้ไป 2/3 เดือน"), "usage note 2/3");
 
     console.log("F2 Free: at most 3 salary months");
-    await page.fill("#salaryMonth", "2026-12"); await page.fill("#salaryRecord", "3100000");
+    await page.fill("#salaryMonth", "2025-03"); await page.fill("#salaryRecord", "3100000");
     await page.click('button[onclick^="addSalaryRecord("]'); await page.waitForTimeout(400);
     ok(await stored(page, "salaryRecords") === 3 && !(await upsell(page)), "3rd month saved");
     ok((await txt(page, "#salaryHistory")).includes("3/3"), "usage note 3/3");

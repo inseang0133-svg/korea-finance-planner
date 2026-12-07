@@ -1,5 +1,5 @@
-const CACHE_NAME = 'korea-finance-pwa-20261207-saas36';
-const API_CACHE_NAME = 'korea-finance-api-20261207-saas36';
+const CACHE_NAME = 'korea-finance-pwa-20261207-saas37';
+const API_CACHE_NAME = 'korea-finance-api-20261207-saas37';
 
 const ASSETS = [
   'index.html', 'style.css', 'script.js', 'manifest.json',

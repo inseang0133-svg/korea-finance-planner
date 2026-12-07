@@ -280,7 +280,7 @@
     }
     catch (e) { $("drTitle").textContent = "โหลดไม่สำเร็จ"; $("drBody").innerHTML = '<p class="note">' + esc(errText(e)) + "</p>"; }
   }
-  var TRIAL_SRC = { claim: "กดรับเอง", admin: "ผู้ดูแลติ๊ก", device_match: "อุปกรณ์เดียวกับบัญชีที่เคยรับ" };
+  var TRIAL_SRC = { claim: "กดรับเอง", admin: "ผู้ดูแลติ๊ก", device_match: "อุปกรณ์เดียวกับบัญชีที่เคยรับ", email_match: "อีเมลเดียวกับบัญชีที่เคยรับ" };
   function trialText(t) {
     if (!t) return "—";
     var last = (t.claims || [])[0];

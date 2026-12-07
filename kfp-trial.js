@@ -91,7 +91,8 @@
     trial_used: "บัญชีนี้ใช้สิทธิ์ทดลองฟรีไปแล้ว", device_used: "อุปกรณ์นี้เคยใช้สิทธิ์ทดลองฟรีไปแล้ว",
     has_plan: "บัญชีนี้มีแพ็กเกจที่ใช้งานอยู่แล้ว", email_not_verified: "กรุณายืนยันอีเมลก่อน แล้วลองอีกครั้ง",
     trial_off: "ตอนนี้ปิดรับสิทธิ์ทดลองฟรีแล้ว", suspended: "บัญชีนี้ถูกระงับ กรุณาติดต่อผู้ดูแล",
-    rate_limited: "ลองหลายครั้งเกินไป กรุณารอสักครู่", steps_incomplete: "กรุณากดติดตามให้ครบทั้ง 2 ช่องทาง"
+    rate_limited: "ลองหลายครั้งเกินไป กรุณารอสักครู่", steps_incomplete: "กรุณากดติดตามให้ครบทั้ง 2 ช่องทาง",
+    email_not_allowed: "อีเมลชั่วคราวใช้รับสิทธิ์ทดลองฟรีไม่ได้ กรุณาใช้อีเมลจริง"
   };
   function errText(e) {
     var m = String((e && (e.message || e.error_description || e.code)) || e || "");
@@ -187,7 +188,7 @@
         window.dispatchEvent(new CustomEvent("kfp:trial-claimed", { detail: { days: offer.days } }));
       }, function (e) {
         claiming = false;
-        var t = errText(e), final = /trial_used|device_used|has_plan|trial_off|suspended/.test(String(e && e.message || ""));
+        var t = errText(e), final = /trial_used|device_used|has_plan|trial_off|suspended|email_not_allowed/.test(String(e && e.message || ""));
         paint(t, "err");
         if (final) { offer = Object.assign({}, offer, { eligible: false }); renderBanner(); }
         else if (ov) ov.querySelector(".ktr-retry").hidden = false;

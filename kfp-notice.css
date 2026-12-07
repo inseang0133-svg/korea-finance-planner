@@ -31,3 +31,7 @@
 .kfn-go:focus-visible,.kfn-x:focus-visible{outline:2px solid #ffe08a;outline-offset:2px}
 html.kfn-lock,html.kfn-lock body{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.kfn-ov,.kfn-card,.kfn-badge{transition:none;animation:none}}
+/* free trial (Phase 27): gold, like a purchase */
+.kfn-ov.trial .kfn-card{border-color:rgba(232,190,70,.55);background:radial-gradient(120% 80% at 50% 0%,rgba(232,190,70,.26),rgba(20,21,28,.97) 60%),#14151c}
+.kfn-ov.trial .kfn-eyebrow{color:#e8be46}
+.kfn-ov.trial .kfn-go{color:#1b1406;background:linear-gradient(135deg,#ffe08a,#e8be46);box-shadow:0 10px 26px rgba(232,190,70,.35)}

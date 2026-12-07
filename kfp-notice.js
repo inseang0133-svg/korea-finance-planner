@@ -67,19 +67,19 @@
   }
   function until(n) {
     if (!n.expires_at) return n.kind === "gift" ? "ใช้ได้ไม่มีวันหมดอายุ" : "";
-    try { return (n.kind === "gift" ? "ใช้ได้ถึง " : "รอบบิลถัดไป ") + new Date(n.expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }); } catch (_) { return ""; }
+    try { return (n.kind === "gift" || n.kind === "trial" ? "ใช้ได้ถึง " : "รอบบิลถัดไป ") + new Date(n.expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }); } catch (_) { return ""; }
   }
   function show(n) {
-    var gift = n.kind === "gift", items = Array.isArray(n.items) ? n.items : [];
+    var trial = n.kind === "trial", gift = n.kind === "gift" || trial, items = Array.isArray(n.items) ? n.items : [];
     var ov = document.createElement("div");
-    ov.className = "kfn-ov " + (gift ? "gift" : "purchase");
+    ov.className = "kfn-ov " + (gift ? "gift" : "purchase") + (trial ? " trial" : "");
     ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "kfnTitle");
     ov.innerHTML = '<canvas class="kfn-fx" aria-hidden="true"></canvas><div class="kfn-card">' +
       '<button type="button" class="kfn-x" aria-label="ปิด">✕</button>' +
-      '<div class="kfn-badge" aria-hidden="true">' + (gift ? "🎁" : "🎉") + "</div>" +
-      '<p class="kfn-eyebrow">' + (gift ? "GIFT FROM ADMIN" : "PAYMENT SUCCESSFUL") + "</p>" +
-      '<h2 id="kfnTitle">' + (gift ? "ของขวัญจากแอดมิน!" : "ชำระเงินสำเร็จ ยินดีด้วย!") + "</h2>" +
-      '<p class="kfn-sub">' + (gift ? "คุณได้รับสิทธิพิเศษต่อไปนี้ เปิดใช้งานให้แล้ว" : "ขอบคุณที่สนับสนุน ตอนนี้บัญชีของคุณใช้งาน") + "</p>" +
+      '<div class="kfn-badge" aria-hidden="true">' + (trial ? "🎉" : gift ? "🎁" : "🎉") + "</div>" +
+      '<p class="kfn-eyebrow">' + (trial ? "FREE TRIAL UNLOCKED" : gift ? "GIFT FROM ADMIN" : "PAYMENT SUCCESSFUL") + "</p>" +
+      '<h2 id="kfnTitle">' + (trial ? "ปลดล็อก Premium ฟรีแล้ว!" : gift ? "ของขวัญจากแอดมิน!" : "ชำระเงินสำเร็จ ยินดีด้วย!") + "</h2>" +
+      '<p class="kfn-sub">' + (trial ? "ขอบคุณที่กดติดตามเรา · ใช้ทุกฟีเจอร์ของ Premium ได้เต็มที่ตลอดช่วงทดลอง" : gift ? "คุณได้รับสิทธิพิเศษต่อไปนี้ เปิดใช้งานให้แล้ว" : "ขอบคุณที่สนับสนุน ตอนนี้บัญชีของคุณใช้งาน") + "</p>" +
       '<ul class="kfn-list">' + items.map(itemHTML).join("") + "</ul>" +
       (until(n) ? '<p class="kfn-until">' + esc(until(n)) + "</p>" : "") +
       '<button type="button" class="kfn-go">เริ่มใช้งานเลย</button></div>';

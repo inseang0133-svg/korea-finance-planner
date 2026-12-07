@@ -23,7 +23,7 @@
   var ACT = { active: "Active", recent: "Recent", inactive: "Inactive", dormant: "Dormant", never: "ยังไม่เคยใช้" };
   var PAY_ST = { paid: ["ok", "ชำระแล้ว"], failed: ["bad", "ไม่สำเร็จ"], action_required: ["warn", "รอยืนยัน"], open: ["warn", "รอชำระ"], draft: ["", "ร่าง"],
                  void: ["", "ยกเลิก"], uncollectible: ["bad", "เรียกเก็บไม่ได้"], refunded: ["info", "คืนเงินแล้ว"], partially_refunded: ["info", "คืนบางส่วน"] };
-  var ACTION_LABEL = { "plan.grant": "ให้สิทธิ์แพ็กเกจ", "plan.revoke_all": "เปลี่ยนเป็น Free", "plan.extend": "ขยายสิทธิ์", "plan.revoke": "ยกเลิกสิทธิ์ที่ให้",
+  var ACTION_LABEL = { "trial.setting": "ตั้งค่าทดลองใช้ฟรี", "trial.mark_used": "ติ๊ก: ใช้สิทธิ์ทดลองฟรีแล้ว", "trial.allow_again": "ให้ทดลองฟรีได้อีกครั้ง", "plan.grant": "ให้สิทธิ์แพ็กเกจ", "plan.revoke_all": "เปลี่ยนเป็น Free", "plan.extend": "ขยายสิทธิ์", "plan.revoke": "ยกเลิกสิทธิ์ที่ให้",
     "user.suspend": "ระงับบัญชี", "user.reactivate": "เปิดบัญชีคืน", "subscription.cancel": "ยกเลิก subscription (สิ้นรอบ)",
     "subscription.cancel_now": "ยกเลิก subscription ทันที", "price.set": "ตั้งราคา", "price.deactivate": "ปิดราคา", "role.set": "เปลี่ยนบทบาท", "user.password_reset": "Reset password",
     "support.reply": "ตอบข้อความสมาชิก", "support.status": "เปลี่ยนสถานะแชท", "announce.create": "ส่งประกาศ", "announce.delete": "ลบประกาศ", "addon.set": "ตั้ง Add-on" };
@@ -274,10 +274,19 @@
     $("drTitle").textContent = "กำลังโหลด…"; $("drIds").textContent = ""; $("drBody").innerHTML = '<div class="sk"></div>';
     if (!dlg.open) dlg.showModal();
     try {
-      var both = await Promise.all([rpc("admin_user_detail", { p_user: uid }), rpc("admin_user_activity", { p_user: uid, p_days: 30 }).catch(function () { return null; })]);
-      CUR = both[0]; CUR.daily = both[1]; renderUser();
+      var both = await Promise.all([rpc("admin_user_detail", { p_user: uid }), rpc("admin_user_activity", { p_user: uid, p_days: 30 }).catch(function () { return null; }),
+                                    rpc("admin_trial_status", { p_user: uid }).catch(function () { return null; })]);
+      CUR = both[0]; CUR.daily = both[1]; CUR.trial = both[2]; renderUser();
     }
     catch (e) { $("drTitle").textContent = "โหลดไม่สำเร็จ"; $("drBody").innerHTML = '<p class="note">' + esc(errText(e)) + "</p>"; }
+  }
+  var TRIAL_SRC = { claim: "กดรับเอง", admin: "ผู้ดูแลติ๊ก", device_match: "อุปกรณ์เดียวกับบัญชีที่เคยรับ" };
+  function trialText(t) {
+    if (!t) return "—";
+    var last = (t.claims || [])[0];
+    var s = t.used ? pill("ok", "ได้รับสิทธิ์แล้ว") + " " + esc(TRIAL_SRC[t.source] || t.source || "") : pill("", "ยังไม่ได้รับ") + (t.override ? " · ผู้ดูแลอนุญาตให้รับได้อีกครั้ง" : "");
+    if (last) s += '<br><span class="muted">รับล่าสุด ' + dt(last.claimed_at) + " · " + nf(last.days) + " วัน · อุปกรณ์ " + esc(last.device) + "… · IP " + esc(last.ip || "—") + (last.released_at ? " · ปลดล็อกแล้ว" : "") + "</span>";
+    return s;
   }
   function renderUser() {
     var x = CUR, u = x.user, ef = x.effective || {}, live = (x.subscriptions || []).filter(function (s) { return ["active", "trialing", "past_due", "unpaid"].indexOf(s.status) >= 0; })[0];
@@ -290,6 +299,8 @@
       '<div class="acts" id="userActs">' +
         '<button class="btn sm" type="button" data-act="set_plan">เปลี่ยนแพ็กเกจ / Add-on</button>' +
         '<button class="btn sm gold" type="button" data-act="grant_premium">ให้ Premium</button>' +
+        (x.trial ? '<button class="btn sm trial' + (x.trial.used ? " on" : "") + '" type="button" data-act="trial_used" aria-pressed="' + !!x.trial.used + '">' +
+          (x.trial.used ? "☑ ได้รับสิทธิ์ทดลองฟรีแล้ว" : "☐ ยังไม่ได้รับสิทธิ์ทดลองฟรี") + "</button>" : "") +
         '<button class="btn sm" type="button" data-act="extend"' + (ef.plan_id === "free" || !ef.valid_until ? " disabled" : "") + ">ขยายสิทธิ์</button>" +
         '<button class="btn sm danger" type="button" data-act="revoke"' + (hasGrant ? "" : " disabled") + ">ยกเลิกสิทธิ์ที่ให้</button>" +
         (u.suspended_at ? '<button class="btn sm" type="button" data-act="reactivate">เปิดบัญชีคืน</button>' : '<button class="btn sm danger" type="button" data-act="suspend">ระงับบัญชี</button>') +
@@ -312,7 +323,7 @@
         '</td><td data-l="ลิงก์">' + (inv ? '<a href="' + esc(inv) + '" target="_blank" rel="noopener noreferrer">ใบแจ้งหนี้</a> ' : "") + (pdf ? '<a href="' + esc(pdf) + '" target="_blank" rel="noopener noreferrer">PDF</a>' : "") + "</td></tr>";
     }).join("");
     var ents = (x.entitlements || []).map(function (g) {
-      return '<tr><td data-l="แพ็กเกจ">' + planPill(g.plan_id) + '</td><td data-l="ที่มา">' + esc(g.reason === "legacy_launch" ? "สมาชิกเดิม 90 วัน" : g.reason === "admin_grant" ? "ผู้ดูแลให้" : g.reason === "staff" ? "ทีมงาน · ไม่จำกัด" : g.reason) +
+      return '<tr><td data-l="แพ็กเกจ">' + planPill(g.plan_id) + '</td><td data-l="ที่มา">' + esc(g.reason === "legacy_launch" ? "สมาชิกเดิม 90 วัน" : g.reason === "admin_grant" ? "ผู้ดูแลให้" : g.reason === "trial" ? "ทดลองใช้ฟรี" : g.reason === "staff" ? "ทีมงาน · ไม่จำกัด" : g.reason) +
         (g.granted_by ? '<br><span class="muted">' + esc(g.granted_by) + "</span>" : "") + '</td><td data-l="ช่วง" class="num">' + d(g.starts_at) + " – " + (g.expires_at ? d(g.expires_at) : "ไม่มีกำหนด") +
         '</td><td data-l="สถานะ">' + (g.revoked_at ? pill("", "ยกเลิก " + d(g.revoked_at)) : g.active ? pill("ok", "ใช้งาน") : pill("", "หมดอายุ")) +
         '</td><td data-l="หมายเหตุ" class="muted">' + esc(g.note || "") + "</td></tr>";
@@ -326,9 +337,9 @@
         ["ชื่อผู้ใช้", "@" + esc(u.username || "—")], ["ชื่อที่แสดง", esc(u.nickname || "—")], ["ประเทศ", esc(u.country || "—")],
         ["สมัครเมื่อ", dt(u.registered_at)], ["ยืนยันอีเมล", u.verified_at ? dt(u.verified_at) : "ยังไม่ยืนยัน"],
         ["เข้าสู่ระบบล่าสุด", dt(u.last_login_at)], ["ใช้งานล่าสุด", actDot(u.activity) + " · " + rel(u.last_active_at)], ["หน้าล่าสุด", esc(u.last_page || "—")],
-        ["ถูกระงับ", u.suspended_at ? dt(u.suspended_at) : "ไม่"], ["พอร์ตทองบน Cloud", x.gold_lots == null ? "—" : nf(x.gold_lots) + " รอบ"]]) + "</div>" +
+        ["ถูกระงับ", u.suspended_at ? dt(u.suspended_at) : "ไม่"], ["ทดลองใช้ฟรี", trialText(x.trial)], ["พอร์ตทองบน Cloud", x.gold_lots == null ? "—" : nf(x.gold_lots) + " รอบ"]]) + "</div>" +
       '<div class="dr-sec"><h3>สิทธิ์ปัจจุบัน (Entitlement)</h3>' + kv([
-        ["แพ็กเกจที่ใช้ได้", planPill(ef.plan_id)], ["มาจาก", esc(ef.source === "default" ? "—" : ef.source === "suspended" ? "ถูกระงับ" : ef.source === "staff" ? "ทีมงาน (ไม่จำกัด)" : ef.source || "—")],
+        ["แพ็กเกจที่ใช้ได้", planPill(ef.plan_id)], ["มาจาก", esc(ef.source === "default" ? "—" : ef.source === "suspended" ? "ถูกระงับ" : ef.source === "staff" ? "ทีมงาน (ไม่จำกัด)" : ef.source === "trial" ? "ทดลองใช้ฟรี" : ef.source || "—")],
         ["ใช้ได้ถึง", ef.valid_until ? dt(ef.valid_until) : (ef.plan_id === "free" ? "—" : "ไม่มีกำหนด")],
         ["Stripe Customer", x.customer ? '<span class="mono">' + esc(x.customer.customer_id) + "</span>" : "—"]]) + "</div>" +
       '<div class="dr-sec"><h3>Subscription</h3>' + tbl(["Subscription ID", "แพ็กเกจ", "สถานะ", "ราคา", "รอบปัจจุบัน", "เริ่ม"], subs, "ไม่เคยสมัครแบบชำระเงิน", "drSubs") + "</div>" +
@@ -359,6 +370,7 @@
       danger: function () { return $("cfPlan").value === "free"; } },
     grant_premium: { title: "ให้ Finance Premium", text: "ให้สิทธิ์ Premium โดยไม่เรียกเก็บเงิน",
       fields: '<label for="cfDays">ระยะเวลา</label><select class="sel" id="cfDays"><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="365">1 ปี</option><option value="">ไม่มีกำหนด</option></select>' },
+    trial_used: { title: "สิทธิ์ทดลองใช้ฟรี", text: "", fields: "" },
     extend: { title: "ขยายสิทธิ์", text: "เพิ่มวันใช้งานต่อจากวันหมดอายุปัจจุบัน · ไม่เปลี่ยนรอบบิลของ Stripe",
       fields: '<label for="cfExt">จำนวนวัน</label><input class="inp" type="number" id="cfExt" min="1" max="3650" value="7" inputmode="numeric">' },
     revoke: { title: "ยกเลิกสิทธิ์ที่ให้", text: "ยกเลิกสิทธิ์ที่ผู้ดูแลให้และสิทธิ์สมาชิกเดิม 90 วัน · subscription ที่จ่ายเงินไม่ถูกยกเลิก", danger: true },
@@ -387,6 +399,13 @@
     if (kind === "set_plan") $("cfUntil").min = plus(1);
     if (kind === "set_role") $("cfRole").value = u.admin_role === "admin" || u.admin_role === "viewer" ? (u.admin_role === "admin" ? "viewer" : "admin") : "viewer";
     $("cfReason").value = ""; $("cfErr").textContent = ""; $("cfType").value = "";
+    if (kind === "trial_used") {
+      var used = !!(CUR.trial && CUR.trial.used);
+      $("cfTitle").textContent = (used ? "ให้ทดลองฟรีได้อีกครั้ง" : "ติ๊กว่าได้รับสิทธิ์ทดลองฟรีแล้ว") + " · " + (u.email || u.user_id);
+      $("cfText").textContent = used ? "เอาติ๊กออก: สมาชิกนี้จะเห็นปุ่มทดลองฟรีอีกครั้งและกดรับได้ 1 ครั้ง (ปลดล็อกอุปกรณ์ที่เคยใช้ของคนนี้ด้วย)"
+                                     : "ติ๊ก: สมาชิกนี้จะไม่เห็นปุ่มทดลองฟรี · ใช้กับคนที่เคยให้ทดลองไปแล้วก่อนหน้านี้";
+      $("cfReason").value = used ? "อนุญาตให้ทดลองฟรีอีกครั้ง" : "เคยให้สิทธิ์ทดลองไปแล้วก่อนหน้านี้";
+    }
     syncDanger();
     $("cf").showModal();
     $("cfReason").focus();
@@ -430,6 +449,10 @@
         var days = $("cfDays").value;
         await rpc("admin_set_plan", { p_user: u.user_id, p_plan: "premium", p_expires_at: days ? new Date(Date.now() + Number(days) * 86400000).toISOString() : null, p_reason: reason });
         ok = "ให้ Premium แล้ว";
+      } else if (k === "trial_used") {
+        var nowUsed = !(CUR.trial && CUR.trial.used);
+        await rpc("admin_set_trial_used", { p_user: u.user_id, p_used: nowUsed, p_reason: reason });
+        ok = nowUsed ? "ติ๊กแล้ว: ได้รับสิทธิ์ทดลองฟรีแล้ว" : "เอาติ๊กออกแล้ว: รับสิทธิ์ทดลองได้อีกครั้ง";
       } else if (k === "extend") {
         await rpc("admin_extend_access", { p_user: u.user_id, p_days: Number($("cfExt").value), p_reason: reason }); ok = "ขยายสิทธิ์แล้ว";
       } else if (k === "revoke") {
@@ -623,7 +646,23 @@
 
   /* ---------------------------------------------------------- prices */
   var PRICES = [];
+  var TRIAL = null;
+  async function loadTrial() {
+    var box = $("trialBody"); if (!box) return;
+    try {
+      TRIAL = await rpc("admin_trial_setting");
+      var opts = [[0, "ปิด"], [7, "ฟรี 7 วัน"], [30, "ฟรี 30 วัน"]];
+      box.innerHTML = '<div class="trial-card' + (TRIAL.days ? " on" : "") + '" id="trialCard"><div class="tc-h"><span class="tc-ico" aria-hidden="true">🎁</span><div><b>ทดลองใช้ Premium ฟรี</b>' +
+        "<small>ปุ่มบนหน้าเลือกแพ็กเกจ (เหนือการ์ด Free) · ลูกค้ากดติดตาม TikTok + Facebook แล้วได้ Premium ทันที · 1 ครั้งต่อคนและต่ออุปกรณ์</small></div></div>" +
+        '<div class="tc-seg" role="radiogroup" aria-label="ทดลองใช้ฟรี">' + opts.map(function (o) {
+          var on = TRIAL.days === o[0];
+          return '<button type="button" role="radio" aria-checked="' + on + '" class="' + (on ? "on" : "") + '" data-trial-days="' + o[0] + '"' + (ME.canWrite ? "" : " disabled") + ">" + o[1] + "</button>";
+        }).join("") + "</div>" +
+        '<p class="tc-stat">รับสิทธิ์แล้วทั้งหมด <b>' + nf(TRIAL.claims_total) + "</b> ครั้ง · 30 วันล่าสุด <b>" + nf(TRIAL.claims_30d) + "</b> · กำลังทดลองอยู่ <b>" + nf(TRIAL.active_now) + "</b> คน</p></div>";
+    } catch (e) { box.innerHTML = '<p class="note">ทดลองใช้ฟรี: ' + esc(errText(e)) + "</p>"; }
+  }
   async function loadPrices() {
+    loadTrial();
     var box = $("priceBody");
     try {
       PRICES = await rpc("admin_list_prices") || [];
@@ -647,6 +686,17 @@
         '<div class="tbl-wrap"><table class="tbl cards"><tbody>' + (hist || '<tr><td class="empty">ไม่มี</td></tr>') + "</tbody></table></div></details>";
     } catch (e) { box.innerHTML = '<p class="note">' + esc(errText(e)) + "</p>"; }
   }
+  if ($("trialBody")) $("trialBody").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-trial-days]"); if (!b || b.disabled || !TRIAL) return;
+    var days = Number(b.dataset.trialDays); if (days === TRIAL.days) return;
+    pending = { kind: "trial_setting", days: days };
+    $("cfTitle").textContent = days ? "เปิดทดลองใช้ฟรี " + days + " วัน" : "ปิดทดลองใช้ฟรี";
+    $("cfText").textContent = days ? "สมาชิกที่ยังไม่เคยรับสิทธิ์จะเห็นปุ่มทดลองฟรีบนหน้าเลือกแพ็กเกจ · ได้ Finance Premium " + days + " วัน แล้วกลับเป็น Free อัตโนมัติ"
+                                   : "ปุ่มทดลองฟรีจะหายจากหน้าเลือกแพ็กเกจ · คนที่กำลังทดลองอยู่ใช้ต่อได้จนครบกำหนด";
+    $("cfFields").innerHTML = ""; $("cfReason").value = days ? "เปิดทดลองใช้ฟรี " + days + " วัน" : "ปิดทดลองใช้ฟรี";
+    $("cfErr").textContent = ""; $("cfTypeBox").hidden = true; $("cf").classList.remove("danger"); $("cfOk").className = "btn gold";
+    $("cf").showModal(); $("cfReason").focus();
+  });
   $("priceBody").addEventListener("click", function (e) {
     var b = e.target.closest("[data-price]"), off = e.target.closest("[data-price-off]");
     if (b) {
@@ -666,13 +716,16 @@
   });
   // price confirmations share the dialog; handled before the user-action handler
   $("cfForm").addEventListener("submit", async function (e) {
-    if (!pending || (pending.kind !== "price" && pending.kind !== "price_off")) return;
+    if (!pending || (pending.kind !== "price" && pending.kind !== "price_off" && pending.kind !== "trial_setting")) return;
     e.stopImmediatePropagation(); e.preventDefault();
     var reason = $("cfReason").value.trim();
     if (reason.length < 3) { $("cfErr").textContent = ERR.reason_required; return; }
     busy($("cfOk"), true);
     try {
-      if (pending.kind === "price") {
+      if (pending.kind === "trial_setting") {
+        await rpc("admin_set_trial_setting", { p_days: pending.days, p_reason: reason });
+        toast(pending.days ? "เปิดทดลองใช้ฟรี " + pending.days + " วันแล้ว" : "ปิดทดลองใช้ฟรีแล้ว", "ok");
+      } else if (pending.kind === "price") {
         var s = pending.spec, minor = toMinor($("cfAmt").value, s[2]);
         if (!minor) { $("cfErr").textContent = "ใส่ราคาที่มากกว่า 0"; busy($("cfOk"), false); return; }
         await rpc("admin_set_price", { p_plan: s[0], p_interval: s[1], p_currency: s[2], p_amount_minor: minor, p_reason: reason });

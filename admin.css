@@ -306,3 +306,19 @@ details summary{cursor:pointer;color:var(--gold-l);min-height:32px;display:inlin
 .sp-threads{grid-template-columns:minmax(0,1fr)}
 .sp-threads>li{min-width:0}
 .note:empty{display:none}
+/* free trial (Phase 27) */
+.btn.trial{border-color:rgba(61,220,151,.35)}
+.btn.trial.on{color:#06210f;border-color:#3ddc97;background:linear-gradient(135deg,#7ff0bd,#3ddc97)}
+#trialBody{margin:0 0 16px}
+.trial-card{padding:16px;border-radius:20px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035)}
+.trial-card.on{border-color:rgba(232,190,70,.55);background:linear-gradient(135deg,rgba(232,190,70,.14),rgba(255,255,255,.03))}
+.tc-h{display:flex;gap:12px;align-items:flex-start}
+.tc-h b{display:block;font-size:16px}
+.tc-h small{display:block;color:var(--muted,#a9a59b);font-size:12.5px;line-height:1.5;margin-top:2px}
+.tc-ico{font-size:26px;line-height:1;width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;background:rgba(0,0,0,.25)}
+.tc-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 10px;padding:5px;border-radius:16px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+.tc-seg button{min-height:44px;border:0;border-radius:12px;font:inherit;font-weight:600;color:inherit;background:transparent;cursor:pointer}
+.tc-seg button.on{color:#1a1300;background:linear-gradient(120deg,#ffe08a,#e8be46 62%,#c9962b);box-shadow:0 6px 18px rgba(232,190,70,.3)}
+.tc-seg button:disabled{cursor:default}
+.tc-seg button:focus-visible{outline:3px solid #fff2b8;outline-offset:2px}
+.tc-stat{margin:0;font-size:13px;color:var(--muted,#a9a59b)}

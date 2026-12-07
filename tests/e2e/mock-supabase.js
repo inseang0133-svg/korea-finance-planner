@@ -254,6 +254,7 @@
         if (fn === "get_my_debt_access" || fn === "export_my_debt" || fn.indexOf("debt_") === 0) return Promise.resolve(window.__mockDebt(fn, args || {}, session));
         if (/^(get_my_support_unread|get_my_support|support_send|support_send_image|support_mark_read)$/.test(fn) || fn.indexOf("admin_support_") === 0 || fn.indexOf("admin_announce") === 0)
           return Promise.resolve(window.__mockSupport(fn, args || {}, session));
+        if (fn === "get_trial_offer" || fn === "claim_trial") return Promise.resolve(window.__mockTrial(fn, args || {}, session));
         if (fn === "is_admin" || fn.indexOf("admin_") === 0) return Promise.resolve(window.__mockAdmin(fn, args || {}, session));
         if (fn === "export_my_gold") {
           if (!session) return Promise.resolve({ data: null, error: err("42501", "not authenticated") });
@@ -421,6 +422,39 @@
       last_login_at: iso(0), last_active_at: iso(0), activity: "active", days_since_active: 0, suspended: false, verified: true, is_admin: true });
     return out;
   }
+  /* ---------- Free trial (Phase 27) · __mock_trial_days (default 7) · __mock_trial_used {uid: source} · __mock_trial_claims [{uid, device}] ---------- */
+  function trialGet(k, d) { try { return JSON.parse(sessionStorage.getItem(k) || "null") || d; } catch (_) { return d; } }
+  window.__mockTrial = function (fn, a, session) {
+    var days = +(sessionStorage.getItem("__mock_trial_days") || 7), used = trialGet("__mock_trial_used", {}), claims = trialGet("__mock_trial_claims", []);
+    var ok = function (d) { return { data: d, error: null }; }, no = function (m, c) { return { data: null, error: { code: c || "22023", message: m } }; };
+    var dev = String(a.p_device || ""), devUsed = claims.some(function (c) { return !c.released && c.device === dev; });
+    var uid = session && session.user.id, plan = uid && (sessionStorage.getItem("__mock_plan_" + uid) || "premium");
+    if (fn === "get_trial_offer") {
+      if (!days) return ok({ days: 0, eligible: false, reason: "off" });
+      if (!session) return ok({ days: days, eligible: !devUsed, reason: devUsed ? "device_used" : "login_required" });
+      if (used[uid]) return ok({ days: days, eligible: false, reason: "used" });
+      if (plan !== "free") return ok({ days: days, eligible: false, reason: "has_plan" });
+      if (devUsed && !trialGet("__mock_trial_override", {})[uid]) { used[uid] = "device_match"; sessionStorage.setItem("__mock_trial_used", JSON.stringify(used)); return ok({ days: days, eligible: false, reason: "used" }); }
+      return ok({ days: days, eligible: true, reason: "ok" });
+    }
+    if (!session) return no("not_authenticated", "28000");
+    if (sessionStorage.getItem("__mock_trial_fail")) return no(sessionStorage.getItem("__mock_trial_fail"), "");
+    if (!days) return no("trial_off");
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(dev)) return no("invalid_device");
+    if (!(a.p_steps && a.p_steps.tiktok && a.p_steps.facebook)) return no("steps_incomplete");
+    if (used[uid]) return no("trial_used", "23505");
+    if (plan !== "free") return no("has_plan");
+    if (devUsed && !trialGet("__mock_trial_override", {})[uid]) return no("device_used", "23505");
+    var until = new Date(Date.now() + days * 864e5).toISOString();
+    claims.push({ uid: uid, device: dev, at: new Date().toISOString(), days: days }); used[uid] = "claim";
+    sessionStorage.setItem("__mock_trial_claims", JSON.stringify(claims)); sessionStorage.setItem("__mock_trial_used", JSON.stringify(used));
+    sessionStorage.setItem("__mock_plan_" + uid, "premium"); sessionStorage.setItem("__mock_source", "trial");
+    var nk = "__mock_notices_" + uid, nl = trialGet(nk, []);
+    nl.push({ id: "n-trial-" + Date.now(), kind: "trial", items: [{ id: "premium", name: "Finance Premium", kind: "plan" }], expires_at: until, created_at: new Date().toISOString() });
+    sessionStorage.setItem(nk, JSON.stringify(nl));
+    return ok({ plan: "premium", days: days, expires_at: until });
+  };
+
   window.__mockAdmin = function (fn, a, session) {
     var role = sessionStorage.getItem("__mock_admin_role") || "", ok = function (d) { return { data: d, error: null }; };
     var no = function (m, c) { return { data: null, error: { code: c || "42501", message: m || "forbidden" } }; };
@@ -429,6 +463,30 @@
     if (!role) return no();
     var canWrite = role === "owner" || role === "admin", U = adminUsers();
     if (fn === "admin_whoami") return ok({ user_id: session.user.id, role: role, can_write: canWrite, is_owner: role === "owner" });
+    if (fn === "admin_trial_setting" || fn === "admin_set_trial_setting") {
+      if (fn === "admin_set_trial_setting") {
+        if (!canWrite) return no();
+        if ([0, 7, 30].indexOf(a.p_days) < 0) return no("invalid_days", "22023");
+        if (!a.p_reason || String(a.p_reason).trim().length < 3) return no("reason_required", "22023");
+        sessionStorage.setItem("__mock_trial_days", String(a.p_days));
+      }
+      var cl = trialGet("__mock_trial_claims", []);
+      return ok({ days: +(sessionStorage.getItem("__mock_trial_days") || 7), updated_at: new Date().toISOString(), claims_total: cl.length, claims_30d: cl.length, active_now: cl.length });
+    }
+    if (fn === "admin_trial_status" || fn === "admin_set_trial_used") {
+      var tu = trialGet("__mock_trial_used", {}), tc = trialGet("__mock_trial_claims", []), ov = trialGet("__mock_trial_override", {});
+      if (fn === "admin_set_trial_used") {
+        if (!canWrite) return no();
+        if (!a.p_reason || String(a.p_reason).trim().length < 3) return no("reason_required", "22023");
+        if (a.p_user === session.user.id) return no("cannot_act_on_self");
+        if (a.p_used) { tu[a.p_user] = "admin"; delete ov[a.p_user]; }
+        else { delete tu[a.p_user]; ov[a.p_user] = 1; tc.forEach(function (c) { if (c.uid === a.p_user) c.released = new Date().toISOString(); }); }
+        sessionStorage.setItem("__mock_trial_used", JSON.stringify(tu)); sessionStorage.setItem("__mock_trial_claims", JSON.stringify(tc)); sessionStorage.setItem("__mock_trial_override", JSON.stringify(ov));
+        var L = trialGet("__mock_admin_log", []); L.push({ fn: fn, used: a.p_used, user: a.p_user, reason: a.p_reason }); sessionStorage.setItem("__mock_admin_log", JSON.stringify(L));
+      }
+      return ok({ used: !!tu[a.p_user], source: tu[a.p_user] || (ov[a.p_user] ? "admin" : null), override: !!ov[a.p_user], updated_at: new Date().toISOString(), note: "",
+        claims: tc.filter(function (c) { return c.uid === a.p_user; }).map(function (c) { return { claimed_at: c.at, days: c.days, device: c.device.slice(0, 6), ip: "203.0.113.*", released_at: c.released || null }; }) });
+    }
     if (fn === "admin_overview") return ok({ tz: "Asia/Seoul", generated_at: new Date().toISOString(),
       users: { total: 1234, new_today: 7, new_month: 88, suspended: 2, unverified: 31 }, plans: { free: 900, plus: 200, premium: 134, via_subscription: 280, via_grant: 54 },
       subscriptions: { active: 250, trialing: 3, cancelling: 12, past_due: 9, expired: 40 },

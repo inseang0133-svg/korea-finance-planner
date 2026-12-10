@@ -14,7 +14,7 @@ export interface StripeLike {
   customers: { create(params: Any, opts?: Any): Promise<Any> };
   products: { retrieve(id: string): Promise<Any>; create(params: Any, opts?: Any): Promise<Any> };
   prices: { create(params: Any, opts?: Any): Promise<Any> };
-  checkout: { sessions: { create(params: Any, opts?: Any): Promise<Any> } };
+  checkout: { sessions: { create(params: Any, opts?: Any): Promise<Any>; retrieve(id: string, params?: Any): Promise<Any> } };
   billingPortal: { sessions: { create(params: Any): Promise<Any> } };
 }
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<Any>;
@@ -33,6 +33,10 @@ export interface Result { status: number; body: Record<string, unknown> }
 export const PLANS = ["plus", "premium"] as const;
 // Add-ons (plans.kind = 'addon'): monthly, one Stripe subscription each, next to (or without) a plan.
 export const ADDON_RE = /^addon_[a-z]{2,20}$/;
+// One-time purchase (Phase 28): 30 days, paid once by card or PromptPay QR, THB only (PromptPay is THB-only).
+export const ONETIME_DAYS = 30;
+export const ONETIME_MAX_AHEAD_DAYS = 180;        // stop buying more than ~6 months ahead
+const PLAN_RANK: Record<string, number> = { plus: 1, premium: 2 };
 const PLAN_NAMES: Record<string, string> = {
   plus: "Finance Plus", premium: "Finance Premium",
   addon_salary: "Add-on: บันทึกเงินเดือนไม่จำกัด + สถิติ", addon_expense: "Add-on: รายจ่ายไม่จำกัด",
@@ -125,6 +129,8 @@ export function mapRefund(charge: Any, refunds: Any[]) {
 /* ------------------------------------------------------- webhook handling */
 export const HANDLED_EVENTS = [
   "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",   // one-time purchase paid after the redirect (delayed methods)
+  "checkout.session.async_payment_failed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -147,7 +153,12 @@ export async function handleStripeEvent(event: Any, deps: Deps): Promise<{ statu
   };
 
   switch (event.type) {
+    case "checkout.session.async_payment_succeeded":
+      return applyOnetime(obj.id, deps);
+    case "checkout.session.async_payment_failed":
+      return { status: "ignored", detail: "one-time payment failed" };
     case "checkout.session.completed": {
+      if (obj.mode === "payment") return applyOnetime(obj.id, deps);
       if (obj.mode !== "subscription" || !obj.subscription) return { status: "ignored", detail: "not a subscription checkout" };
       const userId = obj.client_reference_id || obj.metadata?.user_id || null;
       const customer = idOf(obj.customer);
@@ -181,6 +192,31 @@ export async function handleStripeEvent(event: Any, deps: Deps): Promise<{ statu
   }
 }
 
+// One-time purchase → access. The session is re-fetched from Stripe (never trust the payload);
+// access is given only when Stripe says it is paid. kfp_apply_onetime is idempotent per session.
+async function applyOnetime(sessionId: string, deps: Deps): Promise<{ status: "processed" | "ignored"; detail?: Any }> {
+  if (!sessionId) return { status: "ignored", detail: "no session" };
+  const s = await deps.stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.latest_charge"] });
+  if (s.mode !== "payment" || s.metadata?.purchase !== "onetime") return { status: "ignored", detail: "not a one-time purchase" };
+  if (s.payment_status !== "paid") return { status: "ignored", detail: "awaiting payment" };
+  const userId = s.client_reference_id || s.metadata?.user_id || null;
+  const plan = String(s.metadata?.plan_id || "");
+  if (!userId || (!(PLANS as readonly string[]).includes(plan) && !ADDON_RE.test(plan))) throw new Error(`one-time session ${s.id} has no user/plan`);
+  const pi = s.payment_intent && typeof s.payment_intent === "object" ? s.payment_intent : null;
+  const charge = pi?.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const customer = idOf(s.customer);
+  if (customer) await deps.rpc("kfp_upsert_billing_customer", { p: { user_id: userId, customer_id: customer, email: s.customer_details?.email ?? null } });
+  const days = Number(s.metadata?.days) || ONETIME_DAYS;
+  return { status: "processed", detail: await deps.rpc("kfp_apply_onetime", { p: {
+    user_id: userId, plan_id: plan, session_id: s.id,
+    payment_intent_id: idOf(s.payment_intent), charge_id: charge?.id ?? idOf(pi?.latest_charge),
+    customer_id: customer, currency: String(s.currency || "").toUpperCase(), amount_minor: s.amount_total ?? 0,
+    paid_at: iso(charge?.created), receipt_url: charge?.receipt_url ?? null,
+    method: charge?.payment_method_details?.type ?? pi?.payment_method_types?.[0] ?? null,
+    days: Math.min(Math.max(days, 1), 366),
+  } }) };
+}
+
 export type Verify = (rawBody: string, signature: string) => Promise<Any>;
 
 // Signature check → idempotency claim → handle → record result.
@@ -212,18 +248,23 @@ export async function processWebhook(rawBody: string, signature: string | null, 
 }
 
 /* ------------------------------------------------------------- checkout */
-async function ensureStripePrice(price: Any, deps: Deps): Promise<string> {
-  const { stripe, rpc } = deps;
-  const productId = `kfp_${price.plan_id}`;           // fixed id → one product per plan, never duplicated
+async function ensureProduct(planId: string, deps: Deps): Promise<string> {
+  const productId = `kfp_${planId}`;                  // fixed id → one product per plan, never duplicated
   try {
-    await stripe.products.retrieve(productId);
+    await deps.stripe.products.retrieve(productId);
   } catch (e) {
     const err = e as Any;
     if (err?.statusCode !== 404 && err?.code !== "resource_missing") throw e;
-    await stripe.products.create(
-      { id: productId, name: PLAN_NAMES[price.plan_id] || price.plan_id, metadata: { kfp_plan: price.plan_id } },
-      { idempotencyKey: `kfp-product-${price.plan_id}` });
+    await deps.stripe.products.create(
+      { id: productId, name: PLAN_NAMES[planId] || planId, metadata: { kfp_plan: planId } },
+      { idempotencyKey: `kfp-product-${planId}` });
   }
+  return productId;
+}
+
+async function ensureStripePrice(price: Any, deps: Deps): Promise<string> {
+  const { stripe, rpc } = deps;
+  const productId = await ensureProduct(price.plan_id, deps);
   const created = await stripe.prices.create({
     product: productId,
     currency: lc(price.currency),
@@ -235,11 +276,13 @@ async function ensureStripePrice(price: Any, deps: Deps): Promise<string> {
   return await rpc("kfp_set_price_provider_id", { p: { price_id: price.id, provider_price_id: created.id } });
 }
 
-export async function createCheckout(input: { userId: string; plan: string; interval: string; currency: string }, deps: Deps): Promise<Result> {
+export async function createCheckout(input: { userId: string; plan: string; interval: string; currency: string; purchase?: string }, deps: Deps): Promise<Result> {
   const plan = String(input.plan || ""), interval = String(input.interval || ""), currency = String(input.currency || "").toUpperCase();
+  const purchase = String(input.purchase || "subscription");
   const isAddon = ADDON_RE.test(plan);
   if ((!(PLANS as readonly string[]).includes(plan) && !isAddon) || !["month", "year"].includes(interval) || !["THB", "KRW"].includes(currency)
-      || (isAddon && interval !== "month")) {
+      || (isAddon && interval !== "month") || !["subscription", "onetime"].includes(purchase)
+      || (purchase === "onetime" && (interval !== "month" || currency !== "THB"))) {
     return { status: 400, body: { error: "invalid_request" } };
   }
   const allowed = await deps.rpc("kfp_rate_hit", { p_key: `checkout:${input.userId}`, p_max: 10, p_window_seconds: 3600 });
@@ -250,6 +293,7 @@ export async function createCheckout(input: { userId: string; plan: string; inte
   if (!ctx.verified) return { status: 403, body: { error: "email_not_verified" } };
   if (ctx.legacy) return { status: 403, body: { error: "legacy_email" } };
   if (ctx.suspended) return { status: 403, body: { error: "suspended" } };
+  if (purchase === "onetime") return createOnetimeCheckout(input.userId, plan, isAddon, ctx, deps);
   if (isAddon) {
     if (ctx.kind !== "addon") return { status: 404, body: { error: "price_not_available" } };
     if (ctx.active_addon) return { status: 409, body: { error: "already_subscribed", plan: ctx.active_addon.plan, status: ctx.active_addon.status } };
@@ -288,6 +332,58 @@ export async function createCheckout(input: { userId: string; plan: string; inte
     cancel_url: `${site}/pricing.html?checkout=cancel`,
   }, { idempotencyKey: `kfp-checkout-${input.userId}-${priceId}-${minute}` });   // double-click → same session
 
+  return { status: 200, body: { url: session.url } };
+}
+
+// 30 days paid once: Checkout in payment mode, card or PromptPay, THB, price from our plan_prices table.
+// Blocked only where it would be pointless: an auto-renewing subscription that already covers it,
+// an add-on already inside the plan, or more than ONETIME_MAX_AHEAD_DAYS bought ahead.
+async function createOnetimeCheckout(userId: string, plan: string, isAddon: boolean, ctx: Any, deps: Deps): Promise<Result> {
+  if (isAddon) {
+    if (ctx.kind !== "addon") return { status: 404, body: { error: "price_not_available" } };
+    const a = ctx.active_addon;
+    if (a && !a.cancel_at_period_end) return { status: 409, body: { error: "already_subscribed", plan: a.plan, status: a.status } };
+    if (ctx.addon_included) return { status: 409, body: { error: "addon_included" } };
+  } else {
+    const s = ctx.active_subscription;
+    if (s && !s.cancel_at_period_end && (PLAN_RANK[s.plan] ?? 0) >= (PLAN_RANK[plan] ?? 0)) {
+      return { status: 409, body: { error: "already_subscribed", plan: s.plan, status: s.status } };
+    }
+  }
+  const now = deps.now ? deps.now() : Date.now();
+  if (ctx.held_until && Date.parse(ctx.held_until) > now + ONETIME_MAX_AHEAD_DAYS * 86400000) {
+    return { status: 409, body: { error: "too_far_ahead", until: ctx.held_until } };
+  }
+  if (!ctx.price || !(Number(ctx.price.amount_minor) > 0)) return { status: 404, body: { error: "price_not_available" } };
+
+  const productId = await ensureProduct(plan, deps);
+  let customerId: string | null = ctx.customer_id;
+  if (!customerId) {
+    const c = await deps.stripe.customers.create(
+      { email: ctx.email, metadata: { user_id: userId } },
+      { idempotencyKey: `kfp-customer-${userId}` });
+    customerId = c.id;
+    await deps.rpc("kfp_upsert_billing_customer", { p: { user_id: userId, customer_id: customerId, email: ctx.email } });
+  }
+  const meta = { user_id: userId, plan_id: plan, kind: isAddon ? "addon" : "plan", purchase: "onetime", days: String(ONETIME_DAYS) };
+  const site = deps.siteUrl.replace(/\/+$/, "");
+  const minute = Math.floor(now / 60000);
+  const name = PLAN_NAMES[plan] || plan;
+  const session = await deps.stripe.checkout.sessions.create({
+    mode: "payment",
+    customer: customerId,
+    client_reference_id: userId,
+    payment_method_types: ["card", "promptpay"],
+    line_items: [{ quantity: 1, price_data: { currency: "thb", unit_amount: Number(ctx.price.amount_minor), product: productId } }],
+    metadata: meta,
+    payment_intent_data: { metadata: meta, description: `${name} · ${ONETIME_DAYS} วัน (ซื้อครั้งเดียว ไม่ต่ออายุ)` },
+    custom_text: { submit: { message: `ใช้ได้ ${ONETIME_DAYS} วัน · จ่ายครั้งเดียว ไม่มีการตัดเงินซ้ำ` } },
+    locale: "th",
+    ...(deps.requireTos ? { consent_collection: { terms_of_service: "required" } } : {}),
+    // The success URL is only a "thank you" page — access is granted by the webhook, never by this redirect.
+    success_url: `${site}/pricing.html?checkout=success&once=1${isAddon ? `&addon=${plan}` : ""}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${site}/pricing.html?checkout=cancel&once=1`,
+  }, { idempotencyKey: `kfp-once-${userId}-${plan}-${ctx.price.id}-${minute}` });   // double-click → same session
   return { status: 200, body: { url: session.url } };
 }
 

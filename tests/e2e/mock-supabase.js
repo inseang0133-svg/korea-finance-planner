@@ -115,6 +115,7 @@
       q.eq = function (c, v) { q._f[c] = v; return q; };
       q.order = function () { return q; };
       q.range = function (a, b) { q._r = [a, b]; return q; };
+      q.limit = function () { return q; };
       q.update = function (v) { log("update:" + table, v); q._u = v; return q; };
       q.upsert = function (v) {
         log("upsert:" + table, v);
@@ -238,7 +239,7 @@
           var pl = PLANS.filter(function (p) { return p.id === pid; })[0];
           var src = sessionStorage.getItem("__mock_source") || (pid === "free" ? "default" : "subscription:stripe");
           var ent = { user_id: uid, plan: pl.id, plan_name: pl.name, source: src, status: pid === "free" ? "none" : "active",
-                      valid_until: pid === "free" ? null : "2026-12-13T00:00:00Z", features: Object.assign({}, pl.features, JSON.parse(sessionStorage.getItem("__mock_addon_features") || "{}")), plan_features: pl.features,
+                      valid_until: pid === "free" ? null : (sessionStorage.getItem("__mock_valid_until") || "2026-12-13T00:00:00Z"), features: Object.assign({}, pl.features, JSON.parse(sessionStorage.getItem("__mock_addon_features") || "{}")), plan_features: pl.features,
                       addons: JSON.parse(sessionStorage.getItem("__mock_addons") || "[]"), limits: Object.assign({}, pl.limits, JSON.parse(sessionStorage.getItem("__mock_limits") || "{}")), admin_role: sessionStorage.getItem("__mock_admin_role") || null, checked_at: new Date().toISOString() };
           var out = Promise.resolve({ data: ent, error: null });
           return mode === "slow" ? new Promise(function (r) { setTimeout(function () { r({ data: ent, error: null }); }, 2500); }) : out;

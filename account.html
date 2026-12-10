@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="kfp-access.css?v=20261117-saas23">
-<link rel="stylesheet" href="kfp-notice.css?v=20261207-saas36">
+<link rel="stylesheet" href="kfp-notice.css?v=20261210-saas38">
 <link rel="manifest" href="manifest.json">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0/dist/umd/supabase.js"></script>
 <script src="auth.js?v=20261120-saas33"></script>
@@ -332,7 +332,7 @@ dialog[open]{animation:pop .35s var(--spring)}
     var from = reset ? 0 : st.pays.length;
     // filter by user_id explicitly: the RLS policy also lets admins read other people's rows
     var r = await c.from("payments")
-      .select("id,created_at,paid_at,plan_id,billing_interval,currency,amount_due_minor,amount_paid_minor,amount_refunded_minor,status,failure_reason,period_start,period_end,hosted_invoice_url,invoice_pdf_url")
+      .select("id,created_at,paid_at,plan_id,billing_interval,currency,amount_due_minor,amount_paid_minor,amount_refunded_minor,status,failure_reason,period_start,period_end,hosted_invoice_url,invoice_pdf_url,purchase_kind,payment_method_type")
       .eq("user_id", st.uid).order("created_at", { ascending: false }).range(from, from + PAGE - 1);
     if (r.error) throw r.error;
     st.pays = (reset ? [] : st.pays).concat(r.data || []);
@@ -344,7 +344,10 @@ dialog[open]{animation:pop .35s var(--spring)}
     var live = !!(sub && LIVE.indexOf(sub.status) >= 0);
     var grant = (b.grants || []).filter(function (g) { return g.plan_id === ent.plan; })[0] || (b.grants || [])[0] || null;
     var kind = live ? "sub" : String(ent.source || "").indexOf("subscription") !== 0 && ent.plan && ent.plan !== "free" && grant ? "grant" : "free";
-    return { b: b, ent: ent, sub: sub, live: live, grant: grant, kind: kind };
+    // one-time purchases of this plan chain one after another → show the last day
+    var onceEnd = null;
+    (b.grants || []).forEach(function (g) { if (g.reason === "onetime" && g.plan_id === ent.plan && g.expires_at && (!onceEnd || g.expires_at > onceEnd)) onceEnd = g.expires_at; });
+    return { b: b, ent: ent, sub: sub, live: live, grant: grant, kind: kind, once: kind === "grant" && grant && grant.reason === "onetime", onceEnd: onceEnd };
   }
 
   /* ------------------------------------------------------------ render */
@@ -375,8 +378,16 @@ dialog[open]{animation:pop .35s var(--spring)}
       fact("วันหมดอายุ", cancelling ? esc(day(s.current_period_end)) + "<span>เหลือ " + daysLeft(s.current_period_end) + " วัน · หลังจากนั้นกลับเป็น Free</span>"
                                     : "ไม่มีวันหมดอายุ<span>ต่ออายุทุก" + per(s.billing_interval) + "จนกว่าจะยกเลิก</span>", "factExpiry");
       fact("ต่ออายุอัตโนมัติ", renew(!cancelling), "factRenew");
+    } else if (v.once) {
+      var go = v.grant, end = v.onceEnd || go.expires_at;
+      h += '<div class="plan-top"><span class="plan-name" id="planName">' + esc(v.ent.plan_name || planName(go.plan_id)) + '</span>' + pill("ok", "ซื้อครั้งเดียว · ไม่ต่ออายุ") + '</div>';
+      h += '<div class="plan-price" id="planPrice"><b>ชำระแล้ว</b> · ไม่มีการตัดเงินซ้ำ</div>';
+      fact("เริ่มใช้สิทธิ์", esc(day(go.starts_at)));
+      fact("วันหมดอายุ", esc(day(end)) + "<span>เหลือ " + daysLeft(end) + " วัน · หลังจากนั้นกลับเป็น Free (ข้อมูลไม่หาย)</span>", "factExpiry");
+      fact("วันตัดเงินถัดไป", "ไม่มี<span>จ่ายครั้งเดียว</span>", "factNext");
+      fact("ต่ออายุอัตโนมัติ", renew(false, "ซื้อต่ออีก 1 เดือนได้ทุกเมื่อ"), "factRenew");
     } else if (v.kind === "grant") {
-      var g = v.grant, why = g.reason === "legacy_launch" ? "สิทธิ์สมาชิกเดิม (ฟรีช่วงเปิดระบบ)" : g.reason === "admin_grant" ? "ได้รับจากผู้ดูแลระบบ" : "สิทธิ์พิเศษ";
+      var g = v.grant, why = g.reason === "legacy_launch" ? "สิทธิ์สมาชิกเดิม (ฟรีช่วงเปิดระบบ)" : g.reason === "admin_grant" ? "ได้รับจากผู้ดูแลระบบ" : g.reason === "trial" ? "ทดลองใช้ฟรี" : "สิทธิ์พิเศษ";
       h += '<div class="plan-top"><span class="plan-name" id="planName">' + esc(v.ent.plan_name || planName(g.plan_id)) + '</span>' + pill("info", why) + '</div>';
       h += '<div class="plan-price" id="planPrice"><b>ฟรี</b> · ไม่มีการตัดเงิน</div>';
       fact("เริ่มใช้สิทธิ์", esc(day(g.starts_at)));
@@ -408,6 +419,13 @@ dialog[open]{animation:pop .35s var(--spring)}
       out.push('<div class="alert warn" id="alertCancelling"><i aria-hidden="true">⏳</i><div><b>แพ็กเกจจะสิ้นสุดวันที่ ' + esc(day(s.current_period_end)) + '</b>' +
         'ระบบจะไม่ตัดเงินอีก · ใช้งานได้ตามปกติจนถึงวันนั้น แล้วกลับเป็น Free โดยข้อมูลไม่หาย' +
         '<div class="row"><button class="btn gold" type="button" data-action="resume">↺ ต่ออายุอัตโนมัติอีกครั้ง</button></div></div></div>');
+    } else if (v.once) {
+      var oe = v.onceEnd || v.grant.expires_at;
+      out.push('<div class="alert ' + (daysLeft(oe) <= 3 ? "warn" : "info") + '" id="alertOnce"><i aria-hidden="true">' + (daysLeft(oe) <= 3 ? "⏳" : "✅") + '</i><div><b>' +
+        esc(v.ent.plan_name || planName(v.grant.plan_id)) + ' ใช้ได้ถึง ' + esc(day(oe)) + '</b>' +
+        'ซื้อต่ออีก 1 เดือนได้ทุกเมื่อด้วย QR พร้อมเพย์หรือบัตร · วันใหม่จะต่อจากวันหมดอายุเดิม ไม่เสียวันที่เหลือ' +
+        '<div class="row"><a class="btn gold" id="buyOnceLink" href="pricing.html?buy=once#' + esc(v.grant.plan_id) + '">ซื้อต่อ 1 เดือน</a>' +
+        '<a class="btn" href="pricing.html#' + esc(v.grant.plan_id) + '">เปลี่ยนเป็นต่ออายุอัตโนมัติ</a></div></div></div>');
     } else if (v.kind === "grant" && v.grant.expires_at) {
       out.push('<div class="alert info" id="alertGrant"><i aria-hidden="true">🎁</i><div><b>สิทธิ์ ' + esc(v.ent.plan_name || planName(v.grant.plan_id)) + ' ฟรีถึง ' + esc(day(v.grant.expires_at)) + '</b>' +
         'สมัครแพ็กเกจก่อนหมดสิทธิ์เพื่อใช้ฟีเจอร์ต่อเนื่อง · ไม่สมัครก็ไม่เป็นไร ข้อมูลยังอยู่ครบ' +
@@ -453,9 +471,11 @@ dialog[open]{animation:pop .35s var(--spring)}
       h += '<button class="btn" type="button" data-portal-flow="payment_method">💳 เปลี่ยนบัตร</button>' +
            '<button class="btn" type="button" data-portal-flow="manage">จัดการบิลใน Stripe ↗</button></div>';
     } else {
-      h += '<p class="hint">' + (v.kind === "grant" ? "สมัครแพ็กเกจแบบชำระเงินเพื่อใช้ต่อหลังวันที่ " + esc(day(v.grant.expires_at)) + " · เริ่มนับรอบบิลวันที่สมัคร"
+      h += '<p class="hint">' + (v.once ? "ซื้อต่ออีก 1 เดือน (ต่อจากวันที่ " + esc(day(v.onceEnd || v.grant.expires_at)) + ") หรือสมัครแบบต่ออายุอัตโนมัติ"
+                                  : v.kind === "grant" ? "สมัครแพ็กเกจแบบชำระเงินเพื่อใช้ต่อหลังวันที่ " + esc(day(v.grant.expires_at)) + " · เริ่มนับรอบบิลวันที่สมัคร"
                                                    : "อัปเกรดเพื่อใช้บันทึกงาน สถิติขั้นสูง Export Cloud Sync และพอร์ตทอง") + '</p>';
-      h += '<div class="row"><a class="btn gold" id="upgradeLink" href="pricing.html">' + (v.kind === "grant" ? "สมัครแพ็กเกจ" : "⬆ อัปเกรดแพ็กเกจ") + '</a>';
+      h += '<div class="row">' + (v.once ? '<a class="btn gold" href="pricing.html?buy=once#' + esc(v.grant.plan_id) + '">ซื้อต่อ 1 เดือน</a>' : "") +
+           '<a class="btn' + (v.once ? "" : " gold") + '" id="upgradeLink" href="pricing.html">' + (v.once ? "ดูแพ็กเกจทั้งหมด" : v.kind === "grant" ? "สมัครแพ็กเกจ" : "⬆ อัปเกรดแพ็กเกจ") + '</a>';
       if (v.b.has_customer) h += '<button class="btn" type="button" data-portal-flow="manage">ใบแจ้งหนี้เดิมใน Stripe ↗</button>';
       h += '</div>';
     }
@@ -477,10 +497,11 @@ dialog[open]{animation:pop .35s var(--spring)}
     $("payList").innerHTML = st.pays.map(function (p) {
       var s = PAY_ST[p.status] || ["mute", p.status];
       var amt = p.status === "paid" || p.status === "refunded" || p.status === "partially_refunded" ? p.amount_paid_minor : p.amount_due_minor;
-      var desc = (p.plan_id ? planName(p.plan_id) : "การชำระเงิน") + (p.billing_interval ? " · ราย" + per(p.billing_interval) : "");
+      var desc = (p.plan_id ? planName(p.plan_id) : "การชำระเงิน") + (p.billing_interval ? " · ราย" + per(p.billing_interval) : "") +
+                 (p.purchase_kind === "onetime" ? " · ซื้อครั้งเดียว 30 วัน" + (p.payment_method_type === "promptpay" ? " (QR พร้อมเพย์)" : p.payment_method_type === "card" ? " (บัตร)" : "") : "");
       var period = p.period_start && p.period_end ? "รอบ " + day(p.period_start) + " – " + day(p.period_end) : "";
       var inv = safeUrl(p.hosted_invoice_url), pdf = safeUrl(p.invoice_pdf_url);
-      var links = (inv ? '<a href="' + esc(inv) + '" target="_blank" rel="noopener">🧾 ' + (p.status === "paid" || p.status === "refunded" || p.status === "partially_refunded" ? "ใบเสร็จ / ใบแจ้งหนี้" : (p.status === "failed" || p.status === "open" || p.status === "action_required") ? "ชำระเงิน / ดูใบแจ้งหนี้" : "ใบแจ้งหนี้") + '<span class="sr-only"> (เปิดหน้าใหม่)</span></a>' : "") +
+      var links = (inv ? '<a href="' + esc(inv) + '" target="_blank" rel="noopener">🧾 ' + (p.purchase_kind === "onetime" ? "ใบเสร็จ" : p.status === "paid" || p.status === "refunded" || p.status === "partially_refunded" ? "ใบเสร็จ / ใบแจ้งหนี้" : (p.status === "failed" || p.status === "open" || p.status === "action_required") ? "ชำระเงิน / ดูใบแจ้งหนี้" : "ใบแจ้งหนี้") + '<span class="sr-only"> (เปิดหน้าใหม่)</span></a>' : "") +
                   (pdf ? '<a href="' + esc(pdf) + '" target="_blank" rel="noopener">⬇ PDF<span class="sr-only"> ใบแจ้งหนี้</span></a>' : "");
       return '<li class="pay" data-status="' + esc(p.status) + '">' +
         '<div><div class="d">' + esc(desc) + '</div><div class="s">' + esc(day(p.paid_at || p.created_at)) + (period ? " · " + esc(period) : "") + '</div></div>' +
@@ -508,7 +529,21 @@ dialog[open]{animation:pop .35s var(--spring)}
         return '<li data-addon-row="' + esc(a.plan_id) + '"><div class="an"><b>' + esc(a.plan_name || a.plan_id) + '</b><small>' +
           (a.unit_amount_minor ? esc(money(a.unit_amount_minor, a.currency)) + " / เดือน · " : "") + esc(sub) + '</small></div>' + pill + act + '</li>';
       }).join("") + '</ul>';
-    } else h += '<p class="hint" id="addonEmpty">ยังไม่มี Add-on · เพิ่มเฉพาะฟีเจอร์ที่ต้องการได้ในราคาเริ่มต้น ฿49 / เดือน</p>';
+    }
+    // add-ons bought once (no subscription): one row per add-on, last day of the chain
+    var onceEnd = {};
+    ((st.billing && st.billing.grants) || []).forEach(function (g) {
+      if (g.reason !== "onetime" || !/^addon_/.test(g.plan_id) || !g.expires_at) return;
+      if (!onceEnd[g.plan_id] || g.expires_at > onceEnd[g.plan_id]) onceEnd[g.plan_id] = g.expires_at;
+    });
+    var onceIds = Object.keys(onceEnd);
+    if (onceIds.length) {
+      h += '<ul class="adl" id="addonOnceList">' + onceIds.map(function (id) {
+        return '<li data-addon-once="' + esc(id) + '"><div class="an"><b>' + esc(planName(id)) + '</b><small>ซื้อครั้งเดียว · ใช้ได้ถึง ' + esc(day(onceEnd[id])) +
+          ' · ไม่ตัดเงินซ้ำ</small></div><span class="pill ok">ใช้งานอยู่</span><a class="btn" href="pricing.html?buy=once#' + esc(id) + '">ซื้อต่อ 1 เดือน</a></li>';
+      }).join("") + '</ul>';
+    }
+    if (!list.length && !onceIds.length) h += '<p class="hint" id="addonEmpty">ยังไม่มี Add-on · เพิ่มเฉพาะฟีเจอร์ที่ต้องการได้ในราคาเริ่มต้น ฿49 / เดือน</p>';
     h += '<div class="row"><a class="btn" href="pricing.html#addons">🧩 ดู Add-on ทั้งหมด</a></div>';
     $("addonBody").innerHTML = h;
     $("addonCard").hidden = false;
@@ -658,7 +693,7 @@ dialog[open]{animation:pop .35s var(--spring)}
 })();
 </script>
 <script src="kfp-access.js?v=20261119-saas30"></script>
-<script src="kfp-notice.js?v=20261207-saas36"></script>
+<script src="kfp-notice.js?v=20261210-saas38"></script>
 <script src="kfp-motion.js?v=20261114-saas15"></script>
 <script src="kfp-bfcache.js?v=20261114-saas15"></script>
 <script src="planner-nav.js?v=20261119-saas32" data-active="account"></script>

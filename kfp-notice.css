@@ -35,3 +35,17 @@ html.kfn-lock,html.kfn-lock body{overflow:hidden}
 .kfn-ov.trial .kfn-card{border-color:rgba(232,190,70,.55);background:radial-gradient(120% 80% at 50% 0%,rgba(232,190,70,.26),rgba(20,21,28,.97) 60%),#14151c}
 .kfn-ov.trial .kfn-eyebrow{color:#e8be46}
 .kfn-ov.trial .kfn-go{color:#1b1406;background:linear-gradient(135deg,#ffe08a,#e8be46);box-shadow:0 10px 26px rgba(232,190,70,.35)}
+/* one-time purchase ending soon (Phase 28) */
+.kfn-remind{position:fixed;z-index:9000;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;
+  max-width:460px;margin:0 auto;padding:12px 10px 12px 16px;border-radius:20px;color:#f5f2ea;font-family:"Prompt","Noto Sans Thai",system-ui,sans-serif;
+  background:linear-gradient(120deg,rgba(24,26,34,.96),rgba(14,15,20,.97));border:1px solid rgba(61,220,151,.45);
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.7);opacity:0;transform:translateY(14px);transition:opacity .25s ease,transform .3s cubic-bezier(.22,1,.36,1)}
+.kfn-remind.in{opacity:1;transform:none}
+.kfn-rt{flex:1;min-width:0;display:grid;gap:2px;font-size:13px;line-height:1.45}
+.kfn-rt b{font-size:14px;color:#8ff0c4}
+.kfn-rt span{color:#a6a296}
+.kfn-rgo{flex:none;display:grid;place-items:center;min-height:44px;padding:0 16px;border-radius:14px;font-weight:700;font-size:14px;text-decoration:none;
+  color:#04170c;background:linear-gradient(120deg,#8ff0c4,#3ddc97 62%,#26b37a)}
+.kfn-rx{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.06);color:#f5f2ea;font-size:14px;cursor:pointer}
+@media(min-width:1024px){.kfn-remind{left:auto;right:24px;bottom:24px;margin:0}}
+@media(prefers-reduced-motion:reduce){.kfn-remind{transition:none}}

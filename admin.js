@@ -316,14 +316,14 @@
     }).join("");
     var pays = (x.payments || []).map(function (p) {
       var st = PAY_ST[p.status] || ["", p.status], inv = safeUrl(p.hosted_invoice_url), pdf = safeUrl(p.invoice_pdf_url);
-      return '<tr><td data-l="วันที่" class="num">' + d(p.paid_at || p.created_at) + '</td><td data-l="ใบแจ้งหนี้" class="mono">' + esc(p.provider_invoice_id || "—") +
+      return '<tr><td data-l="วันที่" class="num">' + d(p.paid_at || p.created_at) + '</td><td data-l="ใบแจ้งหนี้" class="mono">' + (p.provider_invoice_id ? esc(p.provider_invoice_id) : !p.billing_interval && p.status !== "draft" ? '<span class="muted">ซื้อครั้งเดียว 30 วัน</span>' : "—") +
         '</td><td data-l="ยอด" class="num r">' + money(p.status === "paid" || p.status.indexOf("refund") >= 0 ? p.amount_paid_minor : p.amount_due_minor, p.currency) +
         (p.amount_refunded_minor > 0 ? '<br><span class="muted">คืน ' + money(p.amount_refunded_minor, p.currency) + "</span>" : "") +
         '</td><td data-l="สถานะ">' + pill(st[0], st[1]) + (p.failure_reason ? '<br><span class="muted">' + esc(p.failure_reason) + "</span>" : "") +
-        '</td><td data-l="ลิงก์">' + (inv ? '<a href="' + esc(inv) + '" target="_blank" rel="noopener noreferrer">ใบแจ้งหนี้</a> ' : "") + (pdf ? '<a href="' + esc(pdf) + '" target="_blank" rel="noopener noreferrer">PDF</a>' : "") + "</td></tr>";
+        '</td><td data-l="ลิงก์">' + (inv ? '<a href="' + esc(inv) + '" target="_blank" rel="noopener noreferrer">' + (p.provider_invoice_id ? "ใบแจ้งหนี้" : "ใบเสร็จ") + '</a> ' : "") + (pdf ? '<a href="' + esc(pdf) + '" target="_blank" rel="noopener noreferrer">PDF</a>' : "") + "</td></tr>";
     }).join("");
     var ents = (x.entitlements || []).map(function (g) {
-      return '<tr><td data-l="แพ็กเกจ">' + planPill(g.plan_id) + '</td><td data-l="ที่มา">' + esc(g.reason === "legacy_launch" ? "สมาชิกเดิม 90 วัน" : g.reason === "admin_grant" ? "ผู้ดูแลให้" : g.reason === "trial" ? "ทดลองใช้ฟรี" : g.reason === "staff" ? "ทีมงาน · ไม่จำกัด" : g.reason) +
+      return '<tr><td data-l="แพ็กเกจ">' + planPill(g.plan_id) + '</td><td data-l="ที่มา">' + esc(g.reason === "legacy_launch" ? "สมาชิกเดิม 90 วัน" : g.reason === "admin_grant" ? "ผู้ดูแลให้" : g.reason === "trial" ? "ทดลองใช้ฟรี" : g.reason === "onetime" ? "ซื้อครั้งเดียว (ชำระแล้ว)" : g.reason === "staff" ? "ทีมงาน · ไม่จำกัด" : g.reason) +
         (g.granted_by ? '<br><span class="muted">' + esc(g.granted_by) + "</span>" : "") + '</td><td data-l="ช่วง" class="num">' + d(g.starts_at) + " – " + (g.expires_at ? d(g.expires_at) : "ไม่มีกำหนด") +
         '</td><td data-l="สถานะ">' + (g.revoked_at ? pill("", "ยกเลิก " + d(g.revoked_at)) : g.active ? pill("ok", "ใช้งาน") : pill("", "หมดอายุ")) +
         '</td><td data-l="หมายเหตุ" class="muted">' + esc(g.note || "") + "</td></tr>";
@@ -339,7 +339,7 @@
         ["เข้าสู่ระบบล่าสุด", dt(u.last_login_at)], ["ใช้งานล่าสุด", actDot(u.activity) + " · " + rel(u.last_active_at)], ["หน้าล่าสุด", esc(u.last_page || "—")],
         ["ถูกระงับ", u.suspended_at ? dt(u.suspended_at) : "ไม่"], ["ทดลองใช้ฟรี", trialText(x.trial)], ["พอร์ตทองบน Cloud", x.gold_lots == null ? "—" : nf(x.gold_lots) + " รอบ"]]) + "</div>" +
       '<div class="dr-sec"><h3>สิทธิ์ปัจจุบัน (Entitlement)</h3>' + kv([
-        ["แพ็กเกจที่ใช้ได้", planPill(ef.plan_id)], ["มาจาก", esc(ef.source === "default" ? "—" : ef.source === "suspended" ? "ถูกระงับ" : ef.source === "staff" ? "ทีมงาน (ไม่จำกัด)" : ef.source === "trial" ? "ทดลองใช้ฟรี" : ef.source || "—")],
+        ["แพ็กเกจที่ใช้ได้", planPill(ef.plan_id)], ["มาจาก", esc(ef.source === "default" ? "—" : ef.source === "suspended" ? "ถูกระงับ" : ef.source === "staff" ? "ทีมงาน (ไม่จำกัด)" : ef.source === "trial" ? "ทดลองใช้ฟรี" : ef.source === "onetime" ? "ซื้อครั้งเดียว 30 วัน" : ef.source || "—")],
         ["ใช้ได้ถึง", ef.valid_until ? dt(ef.valid_until) : (ef.plan_id === "free" ? "—" : "ไม่มีกำหนด")],
         ["Stripe Customer", x.customer ? '<span class="mono">' + esc(x.customer.customer_id) + "</span>" : "—"]]) + "</div>" +
       '<div class="dr-sec"><h3>Subscription</h3>' + tbl(["Subscription ID", "แพ็กเกจ", "สถานะ", "ราคา", "รอบปัจจุบัน", "เริ่ม"], subs, "ไม่เคยสมัครแบบชำระเงิน", "drSubs") + "</div>" +

@@ -67,7 +67,8 @@
   }
   function until(n) {
     if (!n.expires_at) return n.kind === "gift" ? "ใช้ได้ไม่มีวันหมดอายุ" : "";
-    try { return (n.kind === "gift" || n.kind === "trial" ? "ใช้ได้ถึง " : "รอบบิลถัดไป ") + new Date(n.expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }); } catch (_) { return ""; }
+    var once = (Array.isArray(n.items) ? n.items : []).some(function (it) { return it && it.once === true; });   // one-time purchase: no next bill
+    try { return (n.kind === "gift" || n.kind === "trial" || once ? "ใช้ได้ถึง " : "รอบบิลถัดไป ") + new Date(n.expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }); } catch (_) { return ""; }
   }
   function show(n) {
     var trial = n.kind === "trial", gift = n.kind === "gift" || trial, items = Array.isArray(n.items) ? n.items : [];
@@ -116,8 +117,52 @@
       return added;
     }, function () { return 0; });
   }
+  /* ---- one-time purchase ending soon (Phase 28): a small reminder, at most once a day ----
+   * Only when a plan or add-on held WITHOUT auto-renew ends within 3 days. The chain end comes
+   * from get_my_billing (a second month already bought starts when the first ends → no reminder). */
+  var remindDone = false;
+  function remindOnce() {
+    if (remindDone) return;
+    var P = window.kfpPlan && window.kfpPlan.info ? window.kfpPlan.info() : null, u = user(), c = client();
+    if (!P || P.state !== "ready" || !u || !c) return;
+    if (/pricing\.html$/.test(location.pathname)) return;               // the page itself already offers it
+    var soonMs = Date.now() + 3 * 86400000, near = function (iso) { var x = iso ? Date.parse(iso) : NaN; return x > Date.now() && x < soonMs; };
+    var maybe = (P.source === "onetime" && near(P.validUntil)) ||
+                (P.addons || []).some(function (a) { return a.status === "granted" && near(a.valid_until); });
+    if (!maybe) return;
+    remindDone = true;
+    var day = new Date().toISOString().slice(0, 10), key = "kfp_once_remind_v1";
+    var real = localStorage;                                        // this account's own namespace (kfp-storage)
+    try { if (real.getItem(key) === u.id + ":" + day) return; } catch (_) {}
+    Promise.resolve(c.rpc("get_my_billing")).then(function (r) {
+      var grants = r && !r.error && r.data && Array.isArray(r.data.grants) ? r.data.grants : [], end = {};
+      grants.forEach(function (g) {
+        if (!g || g.reason !== "onetime" || !g.expires_at) return;
+        if (!end[g.plan_id] || g.expires_at > end[g.plan_id]) end[g.plan_id] = g.expires_at;
+      });
+      var ids = Object.keys(end).filter(function (id) { return near(end[id]); });
+      if (!ids.length) return;
+      var id = ids.sort(function (a, b) { return /^addon_/.test(a) - /^addon_/.test(b); })[0];
+      var name = id === "premium" ? "Finance Premium" : id === "plus" ? "Finance Plus" :
+        ((P.addons || []).filter(function (a) { return a.id === id; })[0] || {}).name || id;
+      var left = Math.max(1, Math.ceil((Date.parse(end[id]) - Date.now()) / 86400000));
+      try { real.setItem(key, u.id + ":" + day); } catch (_) {}
+      toast(name + (/^addon_/.test(id) ? " (Add-on)" : ""), left, id);
+    }, function () {});
+  }
+  function toast(name, left, id) {
+    if (document.querySelector(".kfn-remind")) return;
+    var el = document.createElement("div");
+    el.className = "kfn-remind"; el.setAttribute("role", "status");
+    el.innerHTML = '<div class="kfn-rt"><b>' + esc(name) + ' จะหมดอายุใน ' + left + ' วัน</b><span>ซื้อต่ออีก 1 เดือนได้เลย · วันใหม่ต่อจากวันหมดอายุเดิม</span></div>' +
+      '<a class="kfn-rgo" href="pricing.html?buy=once#' + esc(id) + '">ซื้อต่อ</a><button type="button" class="kfn-rx" aria-label="ปิด"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+    document.body.appendChild(el);
+    setTimeout(function () { el.classList.add("in"); }, 30);
+    el.querySelector(".kfn-rx").addEventListener("click", function () { el.classList.remove("in"); setTimeout(function () { el.remove(); }, 250); });
+  }
+
   var t = null;
-  function soon(ms) { clearTimeout(t); t = setTimeout(check, ms); }
+  function soon(ms) { clearTimeout(t); t = setTimeout(function () { check(); remindOnce(); }, ms); }
   window.addEventListener("kfp:plan", function () { soon(900); });
   window.addEventListener("kfp:auth-ready", function () { soon(1200); });
   window.kfpNotice = { check: check, show: show };

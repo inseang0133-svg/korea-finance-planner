@@ -1,7 +1,8 @@
-// create-checkout · POST { plan: "plus"|"premium"|"addon_…", interval: "month"|"year", currency: "THB"|"KRW" }
+// create-checkout · POST { plan: "plus"|"premium"|"addon_…", interval: "month"|"year", currency: "THB"|"KRW", purchase?: "subscription"|"onetime" }
+//   purchase "onetime" = 30 days paid once by card or PromptPay QR (interval month, currency THB only)
 // Authorization: Bearer <user access token>  →  200 { url } (Stripe Checkout)
 // Errors: 400 invalid_request · 401 unauthorized · 403 email_not_verified | legacy_email | suspended
-//         404 price_not_available · 409 already_subscribed (use the portal) | addon_included · 429 rate_limited
+//         404 price_not_available · 409 already_subscribed (use the portal) | addon_included | too_far_ahead · 429 rate_limited
 // Deploy: supabase functions deploy create-checkout
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { createCheckout } from "../_shared/billing.ts";
@@ -18,7 +19,8 @@ Deno.serve(async (req: Request) => {
     let body: Record<string, unknown> = {};
     try { body = await req.json(); } catch { return json(req, 400, { error: "invalid_request" }); }
     const res = await createCheckout(
-      { userId: user.id, plan: String(body.plan ?? ""), interval: String(body.interval ?? ""), currency: String(body.currency ?? "") },
+      { userId: user.id, plan: String(body.plan ?? ""), interval: String(body.interval ?? ""), currency: String(body.currency ?? ""),
+        purchase: body.purchase == null ? "subscription" : String(body.purchase) },
       { stripe: stripeClient(), rpc: rpcVia(db), siteUrl: siteUrl(), requireTos: Deno.env.get("CHECKOUT_REQUIRE_TOS") === "1", log: console.error });
     return json(req, res.status, res.body);
   } catch (e) {

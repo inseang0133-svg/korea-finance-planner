@@ -129,7 +129,7 @@ SQL Editor → รัน `supabase/migrations/20261113000600_stripe.sql`
 4. (ถ้าต้องการกล่อง "ยอมรับเงื่อนไข" ใน Checkout) Settings → Public details → ใส่ Terms of service URL แล้วตั้ง secret `CHECKOUT_REQUIRE_TOS=1`
 5. **Webhooks** → Add endpoint
    - URL: `https://<staging-ref>.supabase.co/functions/v1/stripe-webhook`
-   - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `charge.refunded`
+   - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `charge.refunded`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` (ซื้อครั้งเดียว · Phase 28)
    - คัดลอก Signing secret (`whsec_…`)
 
 ### 3. Secrets + Deploy

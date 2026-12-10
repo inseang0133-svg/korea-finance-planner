@@ -69,7 +69,9 @@ const stripe = {
     create: async (p: Any, o: Any) => { S.calls.push(["products.create", p, o]); S.products.set(p.id, p); return p; },
   },
   prices: { create: async (p: Any, o: Any) => { S.calls.push(["prices.create", p, o]); const pr = { id: id("price"), ...p }; S.prices.set(pr.id, pr); return pr; } },
-  checkout: { sessions: { create: async (p: Any, o: Any) => { S.calls.push(["checkout.sessions.create", p, o]); const sid = id("cs_test"); return { id: sid, url: `https://checkout.stripe.com/c/pay/${sid}` }; } } },
+  checkout: { sessions: { create: async (p: Any, o: Any) => { S.calls.push(["checkout.sessions.create", p, o]); const sid = id("cs_test"); return { id: sid, url: `https://checkout.stripe.com/c/pay/${sid}` }; },
+    // a payment-mode session that is not one of our one-time purchases (no metadata.purchase)
+    retrieve: async (sid: string) => ({ id: sid, object: "checkout.session", mode: "payment", payment_status: "paid", metadata: {} }) } },
   billingPortal: { sessions: { create: async (p: Any) => { S.calls.push(["billingPortal.sessions.create", p]); return { url: `https://billing.stripe.com/p/session/${id("bps")}` }; } } },
   subscriptions: {
     retrieve: async (sid: string) => { if (!S.subs.has(sid)) throw new NotFound(); return clone(S.subs.get(sid)); },
@@ -273,10 +275,10 @@ sql(`update public.plan_prices set provider_price_id = null where active and (pl
 
   console.log("W9 other events");
   r = await deliver(evt("checkout.session.completed", { id: "cs_pay", mode: "payment" }));
-  ok(r.status === 200 && r.body.status === "ignored", "one-time payment checkout ignored");
+  ok(r.status === 200 && r.body.status === "ignored", "payment checkout that is not our one-time purchase → ignored");
   r = await deliver(evt("customer.created", { id: "cus_zzz" }));
   ok(r.status === 200 && r.body.status === "ignored", "unhandled type → 200 ignored (no retries)");
-  ok(HANDLED_EVENTS.length === 8 && ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
+  ok(HANDLED_EVENTS.length === 10 && HANDLED_EVENTS.includes("checkout.session.async_payment_succeeded") && ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
      "invoice.paid", "invoice.payment_failed", "invoice.payment_action_required"].every((t) => HANDLED_EVENTS.includes(t)), "all 7 required events handled (+ charge.refunded)");
 
   console.log("C5 rate limit + already subscribed");

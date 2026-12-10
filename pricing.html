@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="kfp-access.css?v=20261117-saas23">
-<link rel="stylesheet" href="kfp-notice.css?v=20261207-saas36">
+<link rel="stylesheet" href="kfp-notice.css?v=20261210-saas38">
 <link rel="manifest" href="manifest.json">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0/dist/umd/supabase.js"></script>
 <script src="auth.js?v=20261120-saas33"></script>
@@ -34,6 +34,18 @@ h1{margin:14px 0 8px;font-size:clamp(26px,5vw,38px);line-height:1.25;color:var(-
 .seg button.on{color:#1a1300;background:linear-gradient(120deg,#ffe08a,#e8be46 62%,#c9962b);box-shadow:0 8px 20px -8px rgba(232,190,70,.8)}
 .seg button:focus-visible{outline:2px solid var(--gold-l);outline-offset:2px}
 .save:empty{display:none}
+.seg[hidden]{display:none}
+#segMode button{display:inline-flex;align-items:center;gap:7px}
+#segMode .qr{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;font-size:9px;font-weight:800;letter-spacing:-.3px;background:rgba(255,255,255,.12)}
+#segMode button.on .qr{background:rgba(26,19,0,.14)}
+.once-info{margin:-14px auto 24px;max-width:760px;padding:14px 16px;border-radius:18px;font-size:13.5px;line-height:1.7;color:var(--text);
+  background:linear-gradient(120deg,rgba(61,220,151,.09),rgba(232,190,70,.07));border:1px solid rgba(61,220,151,.38);animation:in .4s var(--ease) both}
+.once-info[hidden]{display:none}
+.once-info b{color:var(--green)}
+.once-info .pm{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.once-info .pm span{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.once-info small{display:block;color:var(--muted);font-size:12.5px}
+.cta.once{color:#04170c;background:linear-gradient(120deg,#8ff0c4,#3ddc97 62%,#26b37a);box-shadow:0 12px 26px -12px rgba(61,220,151,.85)}
 .save{margin-left:6px;padding:2px 7px;border-radius:99px;font-size:11px;color:#06210f;background:var(--green)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
 @media(max-width:860px){.grid{grid-template-columns:1fr}}
@@ -121,6 +133,10 @@ a.cta{display:grid;place-items:center;text-decoration:none}
   </header>
 
   <div class="toggles" data-tour="pricing-toggles">
+    <div class="seg" role="radiogroup" aria-label="วิธีซื้อ" id="segMode">
+      <button type="button" role="radio" data-v="sub" class="on" aria-checked="true">ต่ออายุอัตโนมัติ</button>
+      <button type="button" role="radio" data-v="once" aria-checked="false"><span class="qr" aria-hidden="true">QR</span>ซื้อครั้งเดียว 1 เดือน</button>
+    </div>
     <div class="seg" role="radiogroup" aria-label="รอบการชำระเงิน" id="segInterval">
       <button type="button" role="radio" data-v="month" class="on" aria-checked="true">รายเดือน</button>
       <button type="button" role="radio" data-v="year" aria-checked="false">รายปี <span class="save" id="saveBadge"></span></button>
@@ -131,6 +147,12 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     </div>
   </div>
 
+  <div class="once-info" id="onceInfo" hidden>
+    <b>จ่ายครั้งเดียว ใช้ได้ 30 วัน · ไม่มีการตัดเงินซ้ำ</b>
+    <div class="pm"><span>QR พร้อมเพย์ (ทุกธนาคาร)</span><span>บัตรเครดิต / เดบิต</span><span>ราคาเป็นบาท</span></div>
+    <small>ยังมีวันเหลืออยู่ก็ซื้อต่อได้ · วันใหม่จะต่อจากวันหมดอายุเดิม ไม่เสียวันที่เหลือ</small>
+    <small>จ่ายบนมือถือเครื่องเดียวกัน: บันทึกรูป QR → เปิดแอปธนาคาร → สแกน → เลือกรูปจากคลังภาพ</small>
+  </div>
   <div id="coStatus" class="co-status" role="status" aria-live="polite" hidden></div>
   <div id="trialBox" hidden></div>
   <section class="grid" id="plans" aria-live="polite" data-tour="pricing-plans"></section>
@@ -147,7 +169,8 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     <b>เงื่อนไข</b> · แพ็กเกจรายเดือน/รายปีต่ออายุอัตโนมัติจนกว่าจะยกเลิก · ยกเลิกแล้วใช้ได้ถึงวันสิ้นสุดรอบบิล ·
     หมดอายุแล้วกลับเป็น Free โดย<b>ข้อมูลทั้งหมดยังอยู่</b> · ราคาเป็นค่าเริ่มต้นและอาจเปลี่ยนแปลงได้ (แจ้งล่วงหน้า) ·
     Add-on เป็นรายเดือน ตัดเงินแยกจากแพ็กเกจ · <b>แจ้งเตือนสรุปรายเดือนแบบป๊อปอัพ (รายได้งาน + รายจ่าย) มีเฉพาะ Finance Premium</b> ·
-    ชำระผ่าน Stripe (บัตรเครดิต/เดบิต) · เปลี่ยนแพ็กเกจ ยกเลิก หรือดูใบเสร็จได้ที่ <a href="account.html" style="color:var(--gold-l)">แพ็กเกจและการชำระเงิน</a>
+    <b>ซื้อครั้งเดียว 1 เดือน</b>: ใช้ได้ 30 วัน ไม่ต่ออายุอัตโนมัติ จ่ายด้วย QR พร้อมเพย์หรือบัตร (เงินบาท) · ซื้อซ้ำตอนยังไม่หมดอายุ วันจะต่อจากวันหมดอายุเดิม ·
+    ชำระผ่าน Stripe (บัตรเครดิต/เดบิต · QR พร้อมเพย์สำหรับแบบซื้อครั้งเดียว) · เปลี่ยนแพ็กเกจ ยกเลิก หรือดูใบเสร็จได้ที่ <a href="account.html" style="color:var(--gold-l)">แพ็กเกจและการชำระเงิน</a>
   </div>
 </main>
 
@@ -194,23 +217,28 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     ["credit_debt", "Smart Credit & Debt: บัตรเครดิต หนี้ผ่อน โอนหนี้ แผนปลดหนี้ (฿/₩)"]
   ];
   var RANKS = { free: 0, plus: 1, premium: 2 };
-  var state = { interval: "month", currency: "THB", plans: FALLBACK_PLANS, addons: FALLBACK_ADDONS, current: null, source: null, validUntil: null, mine: [], planFeatures: null };
+  var state = { mode: /(^|[?&])(buy=once|once=1)(&|$)/.test(location.search) ? "once" : "sub", interval: "month", currency: "THB", plans: FALLBACK_PLANS, addons: FALLBACK_ADDONS, current: null, source: null, validUntil: null, mine: [], planFeatures: null };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]; }); };
   var money = function (n, cur) { return cur === "KRW" ? "₩" + Number(n).toLocaleString("en-US") : "฿" + Number(n).toLocaleString("en-US"); };
 
   function render() {
-    var box = document.getElementById("plans");
+    var box = document.getElementById("plans"), once = state.mode === "once";
+    // one-time = 30 days, THB (PromptPay is THB-only) — the interval/currency switches step aside
+    var IV = once ? "month" : state.interval, CUR = once ? "THB" : state.currency;
+    document.getElementById("segInterval").hidden = once; document.getElementById("segCurrency").hidden = once;
+    document.getElementById("onceInfo").hidden = !once;
     var plusY = PRICES.plus.year[state.currency], plusM = PRICES.plus.month[state.currency];
     document.getElementById("saveBadge").textContent = plusY && plusM ? "ประหยัด " + Math.round((1 - plusY / (plusM * 12)) * 100) + "%" : "";
     box.innerHTML = state.plans.map(function (p) {
-      var pr = PRICES[p.id], amount = p.id === "free" ? 0 : pr && pr[state.interval][state.currency];
-      var per = state.interval === "month" ? "/ เดือน" : "/ ปี";
-      var priceHtml = p.id === "free" ? '<b>' + money(0, state.currency) + '</b><span>ตลอดไป</span>'
-        : amount ? '<b>' + money(amount, state.currency) + '</b><span>' + per + '</span>'
+      var pr = PRICES[p.id], amount = p.id === "free" ? 0 : pr && pr[IV][CUR];
+      var per = once ? "/ 30 วัน" : IV === "month" ? "/ เดือน" : "/ ปี";
+      var priceHtml = p.id === "free" ? '<b>' + money(0, CUR) + '</b><span>ตลอดไป</span>'
+        : amount ? '<b>' + money(amount, CUR) + '</b><span>' + per + '</span>'
         : '<b>—</b><span>' + per + '</span>';
       var sub = p.id === "free" ? "ไม่ต้องใช้บัตร"
-        : !amount ? "ราคารายปีสกุลวอนจะประกาศเร็วๆ นี้"
-        : state.interval === "year" ? "เฉลี่ย " + money(Math.round(amount / 12), state.currency) + " / เดือน" : "ยกเลิกได้ทุกเมื่อ";
+        : !amount ? (once ? "ยังไม่เปิดขาย" : "ราคารายปีสกุลวอนจะประกาศเร็วๆ นี้")
+        : once ? (state.current === p.id && !subscriberNow() ? "ซื้อต่อได้ · ต่อจากวันหมดอายุเดิม" : "จ่ายครั้งเดียว · ไม่ต่ออายุอัตโนมัติ")
+        : IV === "year" ? "เฉลี่ย " + money(Math.round(amount / 12), CUR) + " / เดือน" : "ยกเลิกได้ทุกเมื่อ";
       var isCur = state.current === p.id, hl = p.id === "premium";
       var feats = ROWS.map(function (r) {
         var y = !!(p.features && p.features[r[0]]), lim = r[2] && p.limits && p.limits[r[2]];
@@ -218,10 +246,12 @@ a.cta{display:grid;place-items:center;text-decoration:none}
         return '<li class="' + (y ? "y" : "n") + '"><i aria-hidden="true">' + (y ? "✓" : "–") + '</i><span>' + esc(label) +
                '<span class="sr-only">' + (y ? " · มี" : " · ไม่มี") + '</span></span></li>';
       }).join("");
-      var subscriber = String(state.source || "").indexOf("subscription") === 0;
-      var co = ' data-checkout="' + p.id + ":" + state.interval + ":" + state.currency + '"';
+      var subscriber = subscriberNow();
+      var co = ' data-checkout="' + p.id + ":" + IV + ":" + CUR + (once ? ":once" : "") + '"';
       var cta;
-      if (p.id === "free") cta = isCur ? '<button class="cta ghost" type="button" disabled>✓ แพ็กเกจปัจจุบันของคุณ</button>'
+      if (once && p.id !== "free") cta = !amount ? '<button class="cta" type="button" disabled>ยังไม่เปิดขาย</button>'
+        : '<button class="cta once" type="button"' + co + '>' + (isCur && !subscriber ? "ซื้อต่ออีก 1 เดือน · " : "ซื้อ 1 เดือน · ") + money(amount, CUR) + '</button>';
+      else if (p.id === "free") cta = isCur ? '<button class="cta ghost" type="button" disabled>✓ แพ็กเกจปัจจุบันของคุณ</button>'
         : state.current ? '<button class="cta ghost" type="button" disabled>รวมอยู่ในทุกแพ็กเกจ</button>'
         : '<button class="cta ghost" type="button" data-start="free">เริ่มใช้ฟรี</button>';
       else if (subscriber) cta = isCur ? '<a class="cta ghost" href="account.html">⚙️ จัดการแพ็กเกจและการชำระเงิน</a>'
@@ -242,23 +272,29 @@ a.cta{display:grid;place-items:center;text-decoration:none}
 
   function renderAddons() {
     var grid = document.getElementById("addonGrid"); if (!grid) return;
+    var once = state.mode === "once", CUR = once ? "THB" : state.currency;
     grid.innerHTML = state.addons.map(function (a, i) {
-      var pr = PRICES[a.id], amount = pr && pr.month && pr.month[state.currency];
-      var mine = state.mine.some(function (x) { return x.id === a.id; });
+      var pr = PRICES[a.id], amount = pr && pr.month && pr.month[CUR];
+      var mineRow = state.mine.filter(function (x) { return x.id === a.id; })[0], mine = !!mineRow;
+      var mineSub = mine && mineRow.status !== "granted";            // its own auto-renewing subscription
       // included = the plan already has the add-on's features AND has no limit where the add-on lifts one (Free has limits)
       var pf = state.planFeatures || {}, lifts = a.limits ? Object.keys(a.limits).length > 0 : /^addon_(salary|expense)$/.test(a.id);
       var inPlan = !!state.current && Object.keys(a.features || {}).every(function (k) { return !a.features[k] || pf[k]; }) && !(lifts && state.current === "free");
       var cta;
-      if (mine) cta = '<a class="cta ghost" href="account.html#addons">✓ ใช้งานอยู่ · จัดการ</a>';
+      if (once && mineSub) cta = '<a class="cta ghost" href="account.html#addons">✓ ต่ออายุอัตโนมัติอยู่ · จัดการ</a>';
+      else if (once && inPlan && !mine) cta = '<button class="cta ghost" type="button" disabled>รวมในแพ็กเกจของคุณแล้ว</button>';
+      else if (once) cta = !amount ? '<button class="cta" type="button" disabled>ยังไม่เปิดขาย</button>'
+        : '<button class="cta once" type="button" data-checkout="' + a.id + ':month:THB:once">' + (mine ? "ซื้อต่ออีก 1 เดือน" : "ซื้อ 1 เดือน") + '</button>';
+      else if (mine) cta = '<a class="cta ghost" href="account.html#addons">✓ ใช้งานอยู่ · จัดการ</a>';
       else if (inPlan) cta = '<button class="cta ghost" type="button" disabled>รวมในแพ็กเกจของคุณแล้ว</button>';
       else if (!amount) cta = '<button class="cta" type="button" disabled>' + (state.currency === "KRW" ? "ยังไม่เปิดขายเป็นเงินวอน" : "ยังไม่เปิดขาย") + '</button>';
       else cta = '<button class="cta" type="button" data-checkout="' + a.id + ':month:' + state.currency + '">＋ เพิ่ม Add-on</button>';
       return '<article class="addon' + (mine ? " on" : "") + '" id="' + esc(a.id) + '" style="animation-delay:' + (i * 0.05) + 's">' +
         (mine ? '<span class="tag-on">ใช้งานอยู่</span>' : "") +
         '<span class="ai" aria-hidden="true">' + (ADDON_ICON[a.id] || "✨") + '</span><h3>' + esc(a.name) + '</h3><p>' + esc(a.description) + '</p>' +
-        '<div class="ap">' + (amount ? '<b>' + money(amount, state.currency) + '</b><span>/ เดือน</span>' : '<b>—</b><span>/ เดือน</span>') + '</div>' +
+        '<div class="ap">' + (amount ? '<b>' + money(amount, CUR) + '</b><span>' + (once ? "/ 30 วัน" : "/ เดือน") + '</span>' : '<b>—</b><span>/ เดือน</span>') + '</div>' +
         (ADDON_NOTE[a.id] ? '<div class="anote">⚠️ ' + ADDON_NOTE[a.id] + '</div>' : "") +
-        (state.interval === "year" ? '<div class="anote">Add-on มีเฉพาะรายเดือน</div>' : "") + cta + '</article>';
+        (!once && state.interval === "year" ? '<div class="anote">Add-on มีเฉพาะรายเดือน</div>' : "") + cta + '</article>';
     }).join("");
   }
 
@@ -271,7 +307,9 @@ a.cta{display:grid;place-items:center;text-decoration:none}
       render();
     });
   }
-  seg("segInterval", "interval"); seg("segCurrency", "currency");
+  function subscriberNow() { return String(state.source || "").indexOf("subscription") === 0; }
+  seg("segMode", "mode"); seg("segInterval", "interval"); seg("segCurrency", "currency");
+  if (state.mode === "once") [].forEach.call(document.querySelectorAll("#segMode button"), function (x) { var on = x.dataset.v === "once"; x.classList.toggle("on", on); x.setAttribute("aria-checked", on ? "true" : "false"); });
   document.getElementById("plans").addEventListener("click", function (e) {
     if (e.target.closest("[data-start=free]") && window.kfpAuth) window.kfpAuth.open("register");
   });
@@ -304,7 +342,8 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     not_switchable: "มียอดค้างชำระ · กรุณาชำระเงินก่อนเปลี่ยนแพ็กเกจ",
     same_plan: "นี่คือแพ็กเกจปัจจุบันของคุณอยู่แล้ว",
     unauthorized: "กรุณาเข้าสู่ระบบอีกครั้ง",
-    addon_included: "Add-on นี้รวมอยู่ในแพ็กเกจของคุณแล้ว ไม่ต้องซื้อเพิ่ม"
+    addon_included: "Add-on นี้รวมอยู่ในแพ็กเกจของคุณแล้ว ไม่ต้องซื้อเพิ่ม",
+    too_far_ahead: "ซื้อล่วงหน้าได้สูงสุดประมาณ 6 เดือน · ซื้อเพิ่มได้อีกเมื่อใกล้หมดอายุ"
   };
   // Phase 12: only ever follow a Stripe page (or this site) returned by our Edge Functions
   function goStripe(u) {
@@ -349,11 +388,18 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     if (window.kfpAuth && window.kfpAuth.isLegacy && window.kfpAuth.isLegacy()) {
       status(ERR.legacy_email, "err", ["🔗 เชื่อมอีเมลตอนนี้", function () { window.kfpAuth.open("account"); }]); return;
     }
-    var parts = spec.split(":");
-    busy(btn, true, "กำลังไปหน้าชำระเงิน…");
-    var r = await callFn("create-checkout", { plan: parts[0], interval: parts[1], currency: parts[2] });
+    var parts = spec.split(":"), isOnce = parts[3] === "once";
+    busy(btn, true, isOnce ? "กำลังเปิดหน้าจ่าย QR / บัตร…" : "กำลังไปหน้าชำระเงิน…");
+    var body = { plan: parts[0], interval: parts[1], currency: parts[2] };
+    if (isOnce) body.purchase = "onetime";
+    var r = await callFn("create-checkout", body);
     if (r.status === 200 && r.body.url && goStripe(r.body.url)) return;   // Stripe Checkout
     busy(btn, false);
+    if (isOnce && r.status === 409 && r.body.error === "already_subscribed") {
+      status("คุณมีแพ็กเกจที่<b>ต่ออายุอัตโนมัติ</b>อยู่แล้วและครอบคลุมสิ่งนี้ · ถ้าอยากเปลี่ยนเป็นจ่ายครั้งเดียว ให้ยกเลิกการต่ออายุก่อน แล้วซื้อใหม่ วันจะต่อจากวันหมดรอบเดิม", "",
+        ["⚙️ ไปหน้าแพ็กเกจของฉัน", function () { location.href = /^addon_/.test(parts[0]) ? "account.html#addons" : "account.html"; }]);
+      return;
+    }
     if (r.status === 409 && r.body.error === "already_subscribed" && /^addon_/.test(parts[0])) {
       status("คุณมี Add-on นี้อยู่แล้ว · จัดการได้ในหน้าแพ็กเกจของฉัน", "", ["⚙️ ไปหน้าแพ็กเกจของฉัน", function () { location.href = "account.html#addons"; }]);
       return;
@@ -381,6 +427,7 @@ a.cta{display:grid;place-items:center;text-decoration:none}
     if (!co && !portal) return;
     history.replaceState(null, "", location.pathname + location.hash);
     if (co === "cancel") { status("ยกเลิกการชำระเงินแล้ว · <b>ไม่มีการตัดเงิน</b>", ""); return; }
+    if (co === "success" && q.get("once") === "1") { waitOnce(q.get("session_id") || "", addonId); return; }
     if (portal) { status("อัปเดตข้อมูลแพ็กเกจล่าสุดแล้ว", "ok"); var p0 = window.kfpPlan; if (p0) p0.refresh(); return; }
     if (co !== "success") return;
     var start = Date.now(), before = state.current;
@@ -396,6 +443,37 @@ a.cta{display:grid;place-items:center;text-decoration:none}
       else if (Date.now() - start > 60000) { clearInterval(timer); status("ได้รับการชำระเงินแล้ว ระบบกำลังอัปเดตสิทธิ์ (อาจใช้เวลา 1–2 นาที) · ลองรีเฟรชหน้านี้อีกครั้ง", ""); }
     }, 3000);
   })();
+
+  // One-time purchase: the member's own payments row for this Checkout Session appears when the
+  // webhook has given the access (RLS: own rows only). The redirect itself proves nothing.
+  function waitOnce(sid, addonId) {
+    var start = Date.now(), done = false;
+    status('<span class="spin"></span>ได้รับการชำระเงินแล้ว กำลังเปิดสิทธิ์ให้บัญชีของคุณ…', "");
+    async function tick() {
+      if (done) return;
+      var c = window.kfpAuth && window.kfpAuth.client && window.kfpAuth.client(), u = window.kfpAuth && window.kfpAuth.user && window.kfpAuth.user();
+      var row = null;
+      if (c && u && /^cs_[A-Za-z0-9_]+$/.test(sid)) {
+        try {
+          var r = await c.from("payments").select("id,plan_id,period_end,provider_checkout_session_id").eq("user_id", u.id).eq("provider_checkout_session_id", sid).limit(1);
+          row = r && !r.error && Array.isArray(r.data) ? r.data.filter(function (x) { return x.provider_checkout_session_id === sid; })[0] || null : null;
+        } catch (_) {}
+      }
+      if (row) {
+        done = true;
+        if (window.kfpPlan) window.kfpPlan.refresh();
+        if (window.kfpNotice) window.kfpNotice.check();
+        var name = (state.plans.concat(state.addons).filter(function (x) { return x.id === row.plan_id; })[0] || {}).name || row.plan_id;
+        var until = row.period_end ? new Date(row.period_end).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }) : "";
+        status("🎉 <b>ชำระเงินสำเร็จ!</b> " + esc((/^addon_/.test(row.plan_id) ? "Add-on " : "") + name) + (until ? " ใช้ได้ถึง <b>" + esc(until) + "</b>" : "") +
+               " · ไม่มีการตัดเงินซ้ำ · <a href=\"index.html\" style=\"color:inherit\">กลับไปใช้งาน</a>", "ok");
+        return;
+      }
+      if (Date.now() - start > 90000) { done = true; status("ได้รับการชำระเงินแล้ว ระบบกำลังอัปเดตสิทธิ์ (อาจใช้เวลา 1–2 นาที) · ลองรีเฟรชหน้านี้อีกครั้ง", ""); return; }
+      setTimeout(tick, 3000);
+    }
+    setTimeout(tick, 1200);
+  }
 
   // Plans + features from the database (anon can read active plans).
   try {
@@ -428,7 +506,7 @@ a.cta{display:grid;place-items:center;text-decoration:none}
 })();
 </script>
 <script src="kfp-access.js?v=20261119-saas30"></script>
-<script src="kfp-notice.js?v=20261207-saas36"></script>
+<script src="kfp-notice.js?v=20261210-saas38"></script>
 <script src="kfp-trial.js?v=20261207-saas37"></script>
 <style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
 <script src="kfp-motion.js?v=20261114-saas15"></script>

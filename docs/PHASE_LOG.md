@@ -735,3 +735,18 @@ Migration **2100** `20261207002100_free_trial.sql` (เพิ่มอย่า�
 - หน้าเลือกแพ็กเกจ: แถบทองเหนือการ์ด Free → ป๊อปอัป 2 ขั้น (TikTok / Facebook · ติ๊กเขียวใต้โลโก้ · จำขั้นที่กดไว้แม้สลับแอป) → ครบ 2 ขั้นปลดล็อกอัตโนมัติ · โลโก้: ใส่ไฟล์ทางการที่ `assets/social/tiktok.png`, `facebook.png` (ถ้าไม่มีแสดงชื่อแทน)
 - `kfp-trial.js/.css` ใหม่ · `kfp-notice.js` รองรับ `trial` · ทดสอบ SQL phase20 · e2e phase27 (49) · SW `saas36`
 - 07/12 (ต่อ) **Migration 2200** `20261207002200_free_trial_hardening.sql` — ปิดช่องรับสิทธิ์ซ้ำที่พบตอนตรวจ: อีเมลเดียวกันคนละรูป (Gmail จุด/+tag), ลบบัญชีแล้วสมัครใหม่อีเมลเดิม, อีเมลชั่วคราว (mailinator ฯลฯ) · เก็บ hash ของอีเมลที่ normalize + header IP ดิบ · IP ใช้ cf-connecting-ip / x-real-ip ก่อน x-forwarded-for (อันหลังผู้เรียกปลอมได้) · บัญชีที่ชนอีเมลถูกติ๊กอัตโนมัติ (`email_match`) · ทดสอบ SQL phase21 · phase14 e2e ไม่ผูกกับเดือนปัจจุบันแล้ว · SW `saas37`
+
+## Phase 28 — ซื้อครั้งเดียว 1 เดือน (บัตร / QR พร้อมเพย์) (10/12/2026)
+
+Migration **2300** `20261210002300_onetime_purchase.sql` (เพิ่มอย่างเดียว · รันซ้ำได้) — ต้องรันใน SQL Editor ก่อน deploy ฟังก์ชัน
+
+- หน้าเลือกแพ็กเกจ: สวิตช์ “ต่ออายุอัตโนมัติ | ซื้อครั้งเดียว 1 เดือน” · โหมดซื้อครั้งเดียวใช้เงินบาท 30 วัน ราคาเท่ารายเดือน (ดึงจาก `plan_prices`) · ใช้ได้ทั้ง Plus / Premium / Add-on · `?buy=once` เปิดโหมดนี้
+- `create-checkout` รับ `purchase: "onetime"` → Stripe Checkout `mode: payment`, `payment_method_types: card + promptpay`, `price_data` (ไม่ต้องสร้าง Stripe Price) · ปฏิเสธเมื่อ: มี subscription ต่ออายุอัตโนมัติที่ครอบคลุมอยู่แล้ว (`already_subscribed`; ถ้าตั้งยกเลิกไว้แล้วซื้อได้) · Add-on รวมอยู่ในแพ็กเกจ (`addon_included`) · ซื้อล่วงหน้าเกิน 180 วัน (`too_far_ahead`)
+- `stripe-webhook`: `checkout.session.completed` (mode payment) และ `checkout.session.async_payment_succeeded` → ดึง session จาก Stripe ใหม่ ต้อง `payment_status = paid` → `kfp_apply_onetime()` (service_role) = แถว `payments` (`purchase_kind = onetime`, วิธีจ่าย, ลิงก์ใบเสร็จ Stripe) + `user_entitlements` (`reason = onetime`, `payment_id`) + ป๊อปอัป “ชำระเงินสำเร็จ · ใช้ได้ถึง” · 1 session = 1 ครั้ง (รับ webhook ซ้ำไม่ได้วันเพิ่ม)
+- วันไม่หาย: ซื้อซ้ำตอนยังมีวัน → ต่อจากวันหมดของแพ็กเกจเดียวกันหรือที่สูงกว่า (รวมทดลองฟรี / subscription ที่ตั้งยกเลิกไว้) · ซื้อ Premium ขณะมี Plus แบบครั้งเดียว → วัน Plus ที่เหลือย้ายไปต่อหลัง Premium
+- คืนเงินเต็มจำนวนใน Stripe (`charge.refunded`) → ถอนสิทธิ์ของการซื้อนั้น · คืนบางส่วนสิทธิ์ยังอยู่
+- ปุ่มแอดมิน “ตั้งแพ็กเกจ / ตั้ง Add-on / ยกเลิกสิทธิ์ / ขยายสิทธิ์” ไม่แตะสิทธิ์ที่ลูกค้าจ่ายเงินซื้อครั้งเดียว (เหมือน subscription — ถ้าจะเอาคืนให้คืนเงินใน Stripe)
+- หน้าแพ็กเกจของฉัน: “ซื้อครั้งเดียว · ไม่ต่ออายุ” + วันหมดอายุสุดท้าย + ปุ่มซื้อต่อ · Add-on ที่ซื้อครั้งเดียว · ประวัติแสดง “ซื้อครั้งเดียว 30 วัน (QR พร้อมเพย์/บัตร)” + ใบเสร็จ · แอดมินเห็นที่มา “ซื้อครั้งเดียว”
+- แจ้งเตือนเล็กๆ ทุกหน้า (วันละครั้ง) เมื่อแพ็กเกจ/Add-on ที่ซื้อครั้งเดียวเหลือ ≤ 3 วันและยังไม่ได้ซื้อเดือนถัดไป
+- ต้องเพิ่ม event `checkout.session.async_payment_succeeded` และ `checkout.session.async_payment_failed` ใน Stripe webhook endpoint · PromptPay ต้องเปิดใน Stripe Dashboard (บัญชีไทย)
+- ทดสอบ SQL phase22 · edge `onetime.test.ts` (30) · e2e phase28 (33) · SW `saas38`
